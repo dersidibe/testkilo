@@ -1,0 +1,32 @@
+[package]
+name = "koreos-storage"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+authors = { workspace = true }
+categories = { workspace = true }
+keywords = { workspace = true }
+description = "Storage layer for KoreOS - repositories and data access"
+
+[dependencies]
+koreos-common = { path = "../koreos-common" }
+koreos-domain = { path = "../koreos-domain" }
+koreos-infrastructure = { path = "../koreos-infrastructure" }
+
+# Workspace dependencies
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ulid = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+tempfile = { workspace = true }

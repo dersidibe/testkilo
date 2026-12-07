@@ -1,0 +1,36 @@
+[package]
+name = "koreos-security"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+authors = { workspace = true }
+categories = { workspace = true }
+keywords = { workspace = true }
+description = "Security framework: RBAC, encryption, audit logging for KoreOS"
+
+[dependencies]
+koreos-common = { path = "../koreos-common" }
+koreos-domain = { path = "../koreos-domain" }
+koreos-events = { path = "../koreos-events" }
+
+# Workspace dependencies
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+argon2 = { workspace = true }
+jsonwebtoken = { workspace = true }
+ring = { workspace = true }
+aes-gcm = { workspace = true }
+zeroize = { workspace = true }
+secrecy = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+tempfile = { workspace = true }

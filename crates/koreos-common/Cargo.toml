@@ -1,0 +1,39 @@
+[package]
+name = "koreos-common"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+authors = { workspace = true }
+categories = { workspace = true }
+keywords = { workspace = true }
+description = "Common utilities, error types, and configuration for KoreOS"
+
+[dependencies]
+# Workspace dependencies
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+url = { workspace = true }
+regex = { workspace = true }
+once_cell = { workspace = true }
+config = { workspace = true }
+figment = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+
+# Additional dependencies
+validator = { version = "0.17", features = ["derive"] }
+ulid = { version = "1.2", features = ["serde"] }
+base64 = { version = "0.22", features = ["std"] }
+mime = "0.3"
+mime_guess = "2.0"
+walkdir = "2.4"
+notify = { version = "6.1", features = ["full"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+tempfile = { workspace = true }

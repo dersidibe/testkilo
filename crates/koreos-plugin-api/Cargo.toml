@@ -1,0 +1,31 @@
+[package]
+name = "koreos-plugin-api"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+authors = { workspace = true }
+categories = { workspace = true }
+keywords = { workspace = true }
+description = "Plugin system API and WASM sandboxing for KoreOS"
+
+[dependencies]
+koreos-common = { path = "../koreos-common" }
+koreos-domain = { path = "../koreos-domain" }
+koreos-events = { path = "../koreos-events" }
+
+# Workspace dependencies
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+wasmtime = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+tempfile = { workspace = true }

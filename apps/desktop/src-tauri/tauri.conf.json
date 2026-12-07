@@ -1,0 +1,88 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "KoreOS",
+  "version": "0.1.0",
+  "identifier": "dev.koreos.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "KoreOS",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 1000,
+        "minHeight": 700,
+        "center": true,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": true,
+        "transparent": false,
+        "visible": true,
+        "hiddenTitle": false,
+        "titleBarStyle": "visible",
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://localhost:* ws://localhost:*;"
+    },
+    "macOSPrivateApi": true
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [],
+    "externalBin": [],
+    "copyright": "© 2024 KoreOS Team",
+    "category": "Productivity",
+    "shortDescription": "Universal Work Operating System",
+    "longDescription": "KoreOS is a modular, extensible, local-first Universal Work Operating System for organizing work, managing knowledge, coordinating projects, executing workflows, integrating external tools, and collaborating with AI agents.",
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "librsvg2-common"]
+      },
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
+    "windows": {
+      "certificateThumbprint": "",
+      "digestAlgorithm": "sha256",
+      "timestampUrl": ""
+    },
+    "macOS": {
+      "entitlements": null,
+      "exceptionDomain": "",
+      "frameworks": [],
+      "providerShortName": "KoreOS",
+      "signingIdentity": null
+    }
+  },
+  "plugins": {
+    "sql": {
+      "preload": ["sqlite:koreos.db"]
+    },
+    "store": {
+      "filename": "settings.json"
+    },
+    "log": {
+      "level": "info",
+      "filter": "koreos=debug,tauri=info",
+      "targets": ["log", "webview", "stdout"],
+      "format": "{level} [{target}] {message}",
+      "timeFormat": "%Y-%m-%d %H:%M:%S"
+    }
+  }
+}
