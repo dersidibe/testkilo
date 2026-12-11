@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, WorkspaceId};
 use koreos_domain::settings::{UserSettings, WorkspaceSettings, Theme, Language, NotificationSettings, EditorSettings};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -39,8 +39,7 @@ impl SettingsRepository {
 #[async_trait]
 impl SettingsRepositoryTrait for SettingsRepository {
     async fn get_user_settings(&self, user_id: &EntityId) -> Result<Option<UserSettings>> {
-        let row = query_as!(
-            UserSettingsRow,
+        let row = query_as::<_, UserSettingsRow>(
             r#"
             SELECT user_id, theme, language, date_format, time_format,
                    week_start, timezone, notifications, editor,
@@ -51,8 +50,8 @@ impl SettingsRepositoryTrait for SettingsRepository {
             FROM user_settings
             WHERE user_id = ?
             "#,
-            user_id.to_string()
         )
+        .bind(user_id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -64,7 +63,14 @@ impl SettingsRepositoryTrait for SettingsRepository {
         let editor_json = serde_json::to_string(&settings.editor)?;
         let custom_json = serde_json::to_string(&settings.custom)?;
 
-        query!(
+        let theme_str = settings.theme.to_string();
+        let language_str = settings.language.to_string();
+        let week_start_str = settings.week_start.to_string();
+        let default_ws_id = settings.default_workspace_id.map(|id| id.to_string());
+        let default_project_view_str = settings.default_project_view.to_string();
+        let default_task_view_str = settings.default_task_view.to_string();
+
+        query(
             r#"
             INSERT INTO user_settings (
                 user_id, theme, language, date_format, time_format,
@@ -82,43 +88,43 @@ impl SettingsRepositoryTrait for SettingsRepository {
                 default_project_view = ?, default_task_view = ?, custom = ?,
                 updated_at = ?
             "#,
-            settings.user_id.to_string(),
-            settings.theme.to_string(),
-            settings.language.to_string(),
-            settings.date_format,
-            settings.time_format,
-            settings.week_start.to_string(),
-            settings.timezone,
-            notifications_json,
-            editor_json,
-            settings.keyboard_shortcuts,
-            settings.compact_mode,
-            settings.auto_save,
-            settings.sidebar_collapsed,
-            settings.default_workspace_id.map(|id| id.to_string()),
-            settings.default_project_view.to_string(),
-            settings.default_task_view.to_string(),
-            custom_json,
-            settings.updated_at,
-            // ON CONFLICT
-            settings.theme.to_string(),
-            settings.language.to_string(),
-            settings.date_format,
-            settings.time_format,
-            settings.week_start.to_string(),
-            settings.timezone,
-            notifications_json,
-            editor_json,
-            settings.keyboard_shortcuts,
-            settings.compact_mode,
-            settings.auto_save,
-            settings.sidebar_collapsed,
-            settings.default_workspace_id.map(|id| id.to_string()),
-            settings.default_project_view.to_string(),
-            settings.default_task_view.to_string(),
-            custom_json,
-            settings.updated_at,
         )
+        .bind(settings.user_id.to_string())
+        .bind(&theme_str)
+        .bind(&language_str)
+        .bind(&settings.date_format)
+        .bind(&settings.time_format)
+        .bind(&week_start_str)
+        .bind(&settings.timezone)
+        .bind(&notifications_json)
+        .bind(&editor_json)
+        .bind(settings.keyboard_shortcuts)
+        .bind(settings.compact_mode)
+        .bind(settings.auto_save)
+        .bind(settings.sidebar_collapsed)
+        .bind(&default_ws_id)
+        .bind(&default_project_view_str)
+        .bind(&default_task_view_str)
+        .bind(&custom_json)
+        .bind(settings.updated_at)
+        // ON CONFLICT
+        .bind(&theme_str)
+        .bind(&language_str)
+        .bind(&settings.date_format)
+        .bind(&settings.time_format)
+        .bind(&week_start_str)
+        .bind(&settings.timezone)
+        .bind(&notifications_json)
+        .bind(&editor_json)
+        .bind(settings.keyboard_shortcuts)
+        .bind(settings.compact_mode)
+        .bind(settings.auto_save)
+        .bind(settings.sidebar_collapsed)
+        .bind(&default_ws_id)
+        .bind(&default_project_view_str)
+        .bind(&default_task_view_str)
+        .bind(&custom_json)
+        .bind(settings.updated_at)
         .execute(self.pool())
         .await?;
 
@@ -126,8 +132,7 @@ impl SettingsRepositoryTrait for SettingsRepository {
     }
 
     async fn get_workspace_settings(&self, workspace_id: &WorkspaceId) -> Result<Option<WorkspaceSettings>> {
-        let row = query_as!(
-            WorkspaceSettingsRow,
+        let row = query_as::<_, WorkspaceSettingsRow>(
             r#"
             SELECT workspace_id, default_project_view, default_task_view,
                    enable_task_dependencies, enable_task_recurrence, enable_time_tracking,
@@ -139,8 +144,8 @@ impl SettingsRepositoryTrait for SettingsRepository {
             FROM workspace_settings
             WHERE workspace_id = ?
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -155,7 +160,13 @@ impl SettingsRepositoryTrait for SettingsRepository {
         let allowed_extensions_json = serde_json::to_string(&settings.allowed_extensions)?;
         let custom_json = serde_json::to_string(&settings.custom)?;
 
-        query!(
+        let default_project_view_str = settings.default_project_view.to_string();
+        let default_task_view_str = settings.default_task_view.to_string();
+        let default_task_priority_str = settings.default_task_priority.to_string();
+        let theme_str = settings.theme.map(|t| t.to_string());
+        let language_str = settings.language.map(|l| l.to_string());
+
+        query(
             r#"
             INSERT INTO workspace_settings (
                 workspace_id, default_project_view, default_task_view,
@@ -175,49 +186,49 @@ impl SettingsRepositoryTrait for SettingsRepository {
                 enable_agents = ?, enable_workflows = ?, enable_integrations = ?,
                 custom = ?, updated_at = ?
             "#,
-            settings.workspace_id.to_string(),
-            settings.default_project_view.to_string(),
-            settings.default_task_view.to_string(),
-            settings.enable_task_dependencies,
-            settings.enable_task_recurrence,
-            settings.enable_time_tracking,
-            settings.default_task_priority.to_string(),
-            working_hours_json,
-            notifications_json,
-            settings.theme.map(|t| t.to_string()),
-            settings.language.map(|l| l.to_string()),
-            custom_task_fields_json,
-            custom_project_fields_json,
-            settings.retention_days,
-            settings.max_file_size,
-            allowed_extensions_json,
-            settings.enable_agents,
-            settings.enable_workflows,
-            settings.enable_integrations,
-            custom_json,
-            settings.updated_at,
-            // ON CONFLICT
-            settings.default_project_view.to_string(),
-            settings.default_task_view.to_string(),
-            settings.enable_task_dependencies,
-            settings.enable_task_recurrence,
-            settings.enable_time_tracking,
-            settings.default_task_priority.to_string(),
-            working_hours_json,
-            notifications_json,
-            settings.theme.map(|t| t.to_string()),
-            settings.language.map(|l| l.to_string()),
-            custom_task_fields_json,
-            custom_project_fields_json,
-            settings.retention_days,
-            settings.max_file_size,
-            allowed_extensions_json,
-            settings.enable_agents,
-            settings.enable_workflows,
-            settings.enable_integrations,
-            custom_json,
-            settings.updated_at,
         )
+        .bind(settings.workspace_id.to_string())
+        .bind(&default_project_view_str)
+        .bind(&default_task_view_str)
+        .bind(settings.enable_task_dependencies)
+        .bind(settings.enable_task_recurrence)
+        .bind(settings.enable_time_tracking)
+        .bind(&default_task_priority_str)
+        .bind(&working_hours_json)
+        .bind(&notifications_json)
+        .bind(&theme_str)
+        .bind(&language_str)
+        .bind(&custom_task_fields_json)
+        .bind(&custom_project_fields_json)
+        .bind(settings.retention_days)
+        .bind(settings.max_file_size as i64)
+        .bind(&allowed_extensions_json)
+        .bind(settings.enable_agents)
+        .bind(settings.enable_workflows)
+        .bind(settings.enable_integrations)
+        .bind(&custom_json)
+        .bind(settings.updated_at)
+        // ON CONFLICT
+        .bind(&default_project_view_str)
+        .bind(&default_task_view_str)
+        .bind(settings.enable_task_dependencies)
+        .bind(settings.enable_task_recurrence)
+        .bind(settings.enable_time_tracking)
+        .bind(&default_task_priority_str)
+        .bind(&working_hours_json)
+        .bind(&notifications_json)
+        .bind(&theme_str)
+        .bind(&language_str)
+        .bind(&custom_task_fields_json)
+        .bind(&custom_project_fields_json)
+        .bind(settings.retention_days)
+        .bind(settings.max_file_size as i64)
+        .bind(&allowed_extensions_json)
+        .bind(settings.enable_agents)
+        .bind(settings.enable_workflows)
+        .bind(settings.enable_integrations)
+        .bind(&custom_json)
+        .bind(settings.updated_at)
         .execute(self.pool())
         .await?;
 
@@ -225,6 +236,7 @@ impl SettingsRepositoryTrait for SettingsRepository {
     }
 }
 
+#[derive(FromRow)]
 struct UserSettingsRow {
     user_id: String,
     theme: String,
@@ -249,7 +261,7 @@ struct UserSettingsRow {
 impl From<UserSettingsRow> for UserSettings {
     fn from(row: UserSettingsRow) -> Self {
         Self {
-            user_id: koreos_common::id::EntityId::parse_str(&row.user_id).unwrap(),
+            user_id: koreos_common::id::EntityId::parse(&row.user_id).unwrap(),
             theme: match row.theme.as_str() {
                 "light" => Theme::Light,
                 "dark" => Theme::Dark,
@@ -284,7 +296,7 @@ impl From<UserSettingsRow> for UserSettings {
             compact_mode: row.compact_mode,
             auto_save: row.auto_save,
             sidebar_collapsed: row.sidebar_collapsed,
-            default_workspace_id: row.default_workspace_id.map(|s| koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&s).unwrap())),
+            default_workspace_id: row.default_workspace_id.map(|s| koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&s).unwrap())),
             default_project_view: match row.default_project_view.as_str() {
                 "kanban" => koreos_domain::workspace::ProjectView::Kanban,
                 "list" => koreos_domain::workspace::ProjectView::List,
@@ -306,6 +318,7 @@ impl From<UserSettingsRow> for UserSettings {
     }
 }
 
+#[derive(FromRow)]
 struct WorkspaceSettingsRow {
     workspace_id: String,
     default_project_view: String,
@@ -333,7 +346,7 @@ struct WorkspaceSettingsRow {
 impl From<WorkspaceSettingsRow> for WorkspaceSettings {
     fn from(row: WorkspaceSettingsRow) -> Self {
         Self {
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
             default_project_view: match row.default_project_view.as_str() {
                 "kanban" => koreos_domain::workspace::ProjectView::Kanban,
                 "list" => koreos_domain::workspace::ProjectView::List,

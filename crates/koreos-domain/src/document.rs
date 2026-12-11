@@ -138,9 +138,8 @@ impl Document {
 
     /// Remove a tag
     pub fn remove_tag(&mut self, tag: &str) {
-        if self.tags.retain(|t| t != tag) {
-            self.updated_at = Utc::now();
-        }
+        self.tags.retain(|t| t != tag);
+        self.updated_at = Utc::now();
     }
 
     /// Publish the document
@@ -187,6 +186,23 @@ pub enum DocumentType {
     Runbook,
     Custom,
 }
+impl std::fmt::Display for DocumentType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DocumentType::Markdown => write!(f, "markdown"),
+            DocumentType::Text => write!(f, "text"),
+            DocumentType::Code => write!(f, "code"),
+            DocumentType::Specification => write!(f, "specification"),
+            DocumentType::Requirements => write!(f, "requirements"),
+            DocumentType::Design => write!(f, "design"),
+            DocumentType::Architecture => write!(f, "architecture"),
+            DocumentType::MeetingNotes => write!(f, "meeting_notes"),
+            DocumentType::DecisionLog => write!(f, "decision_log"),
+            DocumentType::Runbook => write!(f, "runbook"),
+            DocumentType::Custom => write!(f, "custom"),
+        }
+    }
+}
 
 impl Default for DocumentType {
     fn default() -> Self {
@@ -203,6 +219,17 @@ pub enum DocumentStatus {
     Published,
     Archived,
     Deleted,
+}
+impl std::fmt::Display for DocumentStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DocumentStatus::Draft => write!(f, "draft"),
+            DocumentStatus::InReview => write!(f, "in_review"),
+            DocumentStatus::Published => write!(f, "published"),
+            DocumentStatus::Archived => write!(f, "archived"),
+            DocumentStatus::Deleted => write!(f, "deleted"),
+        }
+    }
 }
 
 impl Default for DocumentStatus {

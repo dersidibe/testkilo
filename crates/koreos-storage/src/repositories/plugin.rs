@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, PluginId, WorkspaceId};
 use koreos_domain::plugin::{Plugin, PluginManifest, PluginPermission, PluginStatus};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -43,7 +43,7 @@ impl PluginRepositoryTrait for PluginRepository {
         let permissions_json = serde_json::to_string(&plugin.permissions)?;
         let configuration_json = serde_json::to_string(&plugin.configuration)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO plugins (
                 id, workspace_id, manifest, status, permissions,
@@ -51,18 +51,18 @@ impl PluginRepositoryTrait for PluginRepository {
                 last_error, is_enabled
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            plugin.id.to_string(),
-            plugin.workspace_id.to_string(),
-            manifest_json,
-            plugin.status.to_string(),
-            permissions_json,
-            configuration_json,
-            plugin.installed_at,
-            plugin.updated_at,
-            plugin.enabled_at,
-            plugin.last_error,
-            plugin.is_enabled,
         )
+        .bind(plugin.id.to_string())
+        .bind(plugin.workspace_id.to_string())
+        .bind(&manifest_json)
+        .bind(plugin.status.to_string())
+        .bind(&permissions_json)
+        .bind(&configuration_json)
+        .bind(plugin.installed_at)
+        .bind(plugin.updated_at)
+        .bind(plugin.enabled_at)
+        .bind(&plugin.last_error)
+        .bind(plugin.is_enabled)
         .execute(self.pool())
         .await?;
 
@@ -70,8 +70,7 @@ impl PluginRepositoryTrait for PluginRepository {
     }
 
     async fn get(&self, id: &PluginId) -> Result<Option<Plugin>> {
-        let row = query_as!(
-            PluginRow,
+        let row = query_as::<_, PluginRow>(
             r#"
             SELECT id, workspace_id, manifest, status, permissions,
                    configuration, installed_at, updated_at, enabled_at,
@@ -79,8 +78,8 @@ impl PluginRepositoryTrait for PluginRepository {
             FROM plugins
             WHERE id = ?
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -88,8 +87,7 @@ impl PluginRepositoryTrait for PluginRepository {
     }
 
     async fn list(&self, workspace_id: &WorkspaceId) -> Result<Vec<Plugin>> {
-        let rows = query_as!(
-            PluginRow,
+        let rows = query_as::<_, PluginRow>(
             r#"
             SELECT id, workspace_id, manifest, status, permissions,
                    configuration, installed_at, updated_at, enabled_at,
@@ -98,8 +96,8 @@ impl PluginRepositoryTrait for PluginRepository {
             WHERE workspace_id = ?
             ORDER BY installed_at DESC
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -111,7 +109,7 @@ impl PluginRepositoryTrait for PluginRepository {
         let permissions_json = serde_json::to_string(&plugin.permissions)?;
         let configuration_json = serde_json::to_string(&plugin.configuration)?;
 
-        query!(
+        query(
             r#"
             UPDATE plugins
             SET manifest = ?, status = ?, permissions = ?,
@@ -119,16 +117,16 @@ impl PluginRepositoryTrait for PluginRepository {
                 last_error = ?, is_enabled = ?
             WHERE id = ?
             "#,
-            manifest_json,
-            plugin.status.to_string(),
-            permissions_json,
-            configuration_json,
-            plugin.updated_at,
-            plugin.enabled_at,
-            plugin.last_error,
-            plugin.is_enabled,
-            plugin.id.to_string(),
         )
+        .bind(&manifest_json)
+        .bind(plugin.status.to_string())
+        .bind(&permissions_json)
+        .bind(&configuration_json)
+        .bind(plugin.updated_at)
+        .bind(plugin.enabled_at)
+        .bind(&plugin.last_error)
+        .bind(plugin.is_enabled)
+        .bind(plugin.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -136,13 +134,13 @@ impl PluginRepositoryTrait for PluginRepository {
     }
 
     async fn delete(&self, id: &PluginId) -> Result<()> {
-        query!(
+        query(
             r#"
             DELETE FROM plugins
             WHERE id = ?
             "#,
-            id.to_string(),
         )
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -150,6 +148,7 @@ impl PluginRepositoryTrait for PluginRepository {
     }
 }
 
+#[derive(FromRow)]
 struct PluginRow {
     id: String,
     workspace_id: String,
@@ -167,9 +166,9 @@ struct PluginRow {
 impl From<PluginRow> for Plugin {
     fn from(row: PluginRow) -> Self {
         Self {
-            id: PluginId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
-            manifest: serde_json::from_str(&row.manifest).unwrap_or_default(),
+            id: PluginId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
+            manifest: serde_json::from_str(&row.manifest).unwrap(),
             status: match row.status.as_str() {
                 "installed" => PluginStatus::Installed,
                 "enabled" => PluginStatus::Enabled,

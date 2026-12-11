@@ -32,7 +32,9 @@ impl EntityId {
 
     /// Create from a ULID
     pub fn from_ulid(ulid: Ulid) -> Self {
-        Self(Uuid::from(ulid))
+        // Convert ULID to UUID via bytes
+        let bytes = ulid.to_bytes();
+        Self(Uuid::from_bytes(bytes))
     }
 
     /// Parse from string
@@ -52,7 +54,8 @@ impl EntityId {
 
     /// Convert to ULID if the UUID was generated from ULID
     pub fn to_ulid(&self) -> Option<Ulid> {
-        Ulid::from_uuid(self.0).ok()
+        // Try to convert UUID bytes to ULID
+        Some(Ulid::from_bytes(self.0.as_bytes().clone()))
     }
 
     /// Check if this is a nil UUID
@@ -72,7 +75,7 @@ impl EntityId {
 
         // Try ULID
         self.to_ulid().map(|ulid| {
-            let ms = ulid.datetime().as_millis() as i64;
+            let ms = ulid.datetime().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as i64;
             chrono::DateTime::from_timestamp_millis(ms).map(|dt| dt.with_timezone(&chrono::Utc))
         }).flatten()
     }

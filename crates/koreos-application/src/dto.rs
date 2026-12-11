@@ -257,7 +257,7 @@ pub struct TaskStatsDto {
 pub struct CreateCollectionDto {
     pub workspace_id: WorkspaceId,
     pub parent_id: Option<KnowledgeCollectionId>,
-    #[validate(length(min = 1, max = 200)]
+    #[validate(length(min = 1, max = 200))]
     pub name: String,
     #[validate(length(max = 5000))]
     pub description: Option<String>,
@@ -312,7 +312,7 @@ pub struct KnowledgeListDto {
 pub struct CreateItemDto {
     pub workspace_id: WorkspaceId,
     pub collection_id: KnowledgeCollectionId,
-    #[validate(length(min = 1, max = 500)]
+    #[validate(length(min = 1, max = 500))]
     pub title: String,
     #[validate(length(max = 1000000))]
     pub content: String,
@@ -388,7 +388,7 @@ pub struct KnowledgeItemListDto {
 pub struct CreateDocumentDto {
     pub workspace_id: WorkspaceId,
     pub project_id: Option<ProjectId>,
-    #[validate(length(min = 1, max = 500)]
+    #[validate(length(min = 1, max = 500))]
     pub title: String,
     #[validate(length(max = 1000000))]
     pub content: String,
@@ -401,7 +401,7 @@ pub struct CreateDocumentDto {
 #[derive(Debug, Clone, Serialize, Deserialize, Validate, TS)]
 #[ts(export)]
 pub struct UpdateDocumentDto {
-    #[validate(length(min = 1, max = 500)]
+    #[validate(length(min = 1, max = 500))]
     pub title: Option<String>,
     #[validate(length(max = 1000000))]
     pub content: Option<String>,

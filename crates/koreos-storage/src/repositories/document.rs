@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{DocumentId, EntityId, ProjectId, WorkspaceId};
 use koreos_domain::document::{Document, DocumentMetadata, DocumentSettings, DocumentStatus, DocumentType};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -45,7 +45,7 @@ impl DocumentRepositoryTrait for DocumentRepository {
         let metadata_json = serde_json::to_string(&document.metadata)?;
         let settings_json = serde_json::to_string(&document.settings)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO documents (
                 id, workspace_id, project_id, title, content, description,
@@ -55,27 +55,27 @@ impl DocumentRepositoryTrait for DocumentRepository {
                 created_at, updated_at, deleted_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            document.id.to_string(),
-            document.workspace_id.to_string(),
-            document.project_id.map(|id| id.to_string()),
-            document.title,
-            document.content,
-            document.description,
-            document.document_type.to_string(),
-            document.status.to_string(),
-            document.author_id.to_string(),
-            document.last_editor_id.to_string(),
-            tags_json,
-            custom_fields_json,
-            metadata_json,
-            settings_json,
-            document.version,
-            document.is_published,
-            document.published_at,
-            document.created_at,
-            document.updated_at,
-            document.deleted_at,
         )
+        .bind(document.id.to_string())
+        .bind(document.workspace_id.to_string())
+        .bind(document.project_id.map(|id| id.to_string()))
+        .bind(&document.title)
+        .bind(&document.content)
+        .bind(&document.description)
+        .bind(document.document_type.to_string())
+        .bind(document.status.to_string())
+        .bind(document.author_id.to_string())
+        .bind(document.last_editor_id.to_string())
+        .bind(&tags_json)
+        .bind(&custom_fields_json)
+        .bind(&metadata_json)
+        .bind(&settings_json)
+        .bind(document.version as i64)
+        .bind(document.is_published)
+        .bind(document.published_at)
+        .bind(document.created_at)
+        .bind(document.updated_at)
+        .bind(document.deleted_at)
         .execute(self.pool())
         .await?;
 
@@ -83,8 +83,7 @@ impl DocumentRepositoryTrait for DocumentRepository {
     }
 
     async fn get(&self, id: &DocumentId) -> Result<Option<Document>> {
-        let row = query_as!(
-            DocumentRow,
+        let row = query_as::<_, DocumentRow>(
             r#"
             SELECT id, workspace_id, project_id, title, content, description,
                    document_type, status, author_id, last_editor_id,
@@ -94,8 +93,8 @@ impl DocumentRepositoryTrait for DocumentRepository {
             FROM documents
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -137,7 +136,7 @@ impl DocumentRepositoryTrait for DocumentRepository {
         let metadata_json = serde_json::to_string(&document.metadata)?;
         let settings_json = serde_json::to_string(&document.settings)?;
 
-        query!(
+        query(
             r#"
             UPDATE documents
             SET title = ?, content = ?, description = ?,
@@ -147,22 +146,22 @@ impl DocumentRepositoryTrait for DocumentRepository {
                 updated_at = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            document.title,
-            document.content,
-            document.description,
-            document.document_type.to_string(),
-            document.status.to_string(),
-            document.last_editor_id.to_string(),
-            tags_json,
-            custom_fields_json,
-            metadata_json,
-            settings_json,
-            document.version,
-            document.is_published,
-            document.published_at,
-            document.updated_at,
-            document.id.to_string(),
         )
+        .bind(&document.title)
+        .bind(&document.content)
+        .bind(&document.description)
+        .bind(document.document_type.to_string())
+        .bind(document.status.to_string())
+        .bind(document.last_editor_id.to_string())
+        .bind(&tags_json)
+        .bind(&custom_fields_json)
+        .bind(&metadata_json)
+        .bind(&settings_json)
+        .bind(document.version as i64)
+        .bind(document.is_published)
+        .bind(document.published_at)
+        .bind(document.updated_at)
+        .bind(document.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -170,16 +169,17 @@ impl DocumentRepositoryTrait for DocumentRepository {
     }
 
     async fn delete(&self, id: &DocumentId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE documents
             SET deleted_at = ?, updated_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -188,10 +188,9 @@ impl DocumentRepositoryTrait for DocumentRepository {
 
     async fn search(&self, workspace_id: &WorkspaceId, query_str: &str, limit: Option<usize>) -> Result<Vec<Document>> {
         let limit = limit.unwrap_or(20);
-        let search_pattern = format("%{}%", query_str);
+        let search_pattern = format!("%{}%", query_str);
 
-        let rows = query_as!(
-            DocumentRow,
+        let rows = query_as::<_, DocumentRow>(
             r#"
             SELECT id, workspace_id, project_id, title, content, description,
                    document_type, status, author_id, last_editor_id,
@@ -206,13 +205,13 @@ impl DocumentRepositoryTrait for DocumentRepository {
                 updated_at DESC
             LIMIT ?
             "#,
-            workspace_id.to_string(),
-            search_pattern,
-            search_pattern,
-            search_pattern,
-            search_pattern,
-            limit as i64
         )
+        .bind(workspace_id.to_string())
+        .bind(&search_pattern)
+        .bind(&search_pattern)
+        .bind(&search_pattern)
+        .bind(&search_pattern)
+        .bind(limit as i64)
         .fetch_all(self.pool())
         .await?;
 
@@ -220,6 +219,7 @@ impl DocumentRepositoryTrait for DocumentRepository {
     }
 }
 
+#[derive(FromRow)]
 struct DocumentRow {
     id: String,
     workspace_id: String,
@@ -246,9 +246,9 @@ struct DocumentRow {
 impl From<DocumentRow> for Document {
     fn from(row: DocumentRow) -> Self {
         Self {
-            id: DocumentId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
-            project_id: row.project_id.map(|s| koreos_common::id::ProjectId::from(koreos_common::id::EntityId::parse_str(&s).unwrap())),
+            id: DocumentId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
+            project_id: row.project_id.map(|s| koreos_common::id::ProjectId::from(koreos_common::id::EntityId::parse(&s).unwrap())),
             title: row.title,
             content: row.content,
             description: row.description,
@@ -274,8 +274,8 @@ impl From<DocumentRow> for Document {
                 "deleted" => DocumentStatus::Deleted,
                 _ => DocumentStatus::Draft,
             },
-            author_id: koreos_common::id::EntityId::parse_str(&row.author_id).unwrap(),
-            last_editor_id: koreos_common::id::EntityId::parse_str(&row.last_editor_id).unwrap(),
+            author_id: koreos_common::id::EntityId::parse(&row.author_id).unwrap(),
+            last_editor_id: koreos_common::id::EntityId::parse(&row.last_editor_id).unwrap(),
             tags: serde_json::from_str(&row.tags).unwrap_or_default(),
             custom_fields: serde_json::from_str(&row.custom_fields).unwrap_or_default(),
             metadata: serde_json::from_str(&row.metadata).unwrap_or_default(),

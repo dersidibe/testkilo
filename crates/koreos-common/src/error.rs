@@ -45,8 +45,8 @@ pub enum Error {
     Validation { message: String },
 
     /// Multiple validation errors
-    #[error("Validation failed: {0}")]
-    ValidationErrors(Vec<ValidationError>),
+    #[error("Validation failed")]
+    ValidationErrors(ValidationErrors),
 
     /// Authorization error
     #[error("Authorization denied: {message}")]
@@ -378,6 +378,22 @@ impl ValidationError {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ValidationErrors(pub Vec<ValidationError>);
 
+impl std::fmt::Display for ValidationErrors {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.0.is_empty() {
+            write!(f, "no validation errors")
+        } else {
+            for (i, err) in self.0.iter().enumerate() {
+                if i > 0 {
+                    write!(f, "; ")?;
+                }
+                write!(f, "{}: {} ({})", err.field, err.message, err.code)?;
+            }
+            Ok(())
+        }
+    }
+}
+
 impl ValidationErrors {
     pub fn new() -> Self {
         Self(Vec::new())
@@ -403,7 +419,7 @@ impl ValidationErrors {
         if self.is_empty() {
             Ok(())
         } else {
-            Err(Error::ValidationErrors(self.0))
+            Err(Error::ValidationErrors(self))
         }
     }
 }
@@ -416,7 +432,7 @@ impl From<Vec<ValidationError>> for ValidationErrors {
 
 impl From<ValidationErrors> for Error {
     fn from(errors: ValidationErrors) -> Self {
-        Error::ValidationErrors(errors.0)
+        Error::ValidationErrors(errors)
     }
 }
 
@@ -448,6 +464,15 @@ impl From<sqlx::Error> for Error {
             _ => Error::Database {
                 message: err.to_string(),
             },
+        }
+    }
+}
+
+/// Convert from sqlx::migrate::MigrateError
+impl From<sqlx::migrate::MigrateError> for Error {
+    fn from(err: sqlx::migrate::MigrateError) -> Self {
+        Error::Migration {
+            message: err.to_string(),
         }
     }
 }
@@ -496,11 +521,11 @@ impl From<validator::ValidationErrors> for Error {
                     field: field.to_string(),
                     code: e.code.to_string(),
                     message: e.message.as_ref().map(|m| m.to_string()).unwrap_or_else(|| "Validation failed".to_string()),
-                    value: e.value.clone(),
+                    value: None,
                 })
             })
             .collect();
-        Error::ValidationErrors(validation_errors)
+        Error::ValidationErrors(ValidationErrors(validation_errors))
     }
 }
 

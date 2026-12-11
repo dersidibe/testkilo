@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, KnowledgeCollectionId, KnowledgeItemId, WorkspaceId};
 use koreos_domain::knowledge::{KnowledgeCollection, KnowledgeCollectionSettings, KnowledgeItem, KnowledgeItemStatus, KnowledgeRelation, KnowledgeTag};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -49,7 +49,7 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
         let settings_json = serde_json::to_string(&collection.settings)?;
         let custom_fields_json = serde_json::to_string(&collection.custom_fields)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO knowledge_collections (
                 id, workspace_id, name, description, parent_id,
@@ -57,22 +57,22 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
                 position, is_archived, created_at, updated_at, deleted_at, version
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            collection.id.to_string(),
-            collection.workspace_id.to_string(),
-            collection.name,
-            collection.description,
-            collection.parent_id.map(|id| id.to_string()),
-            collection.icon,
-            collection.color,
-            settings_json,
-            custom_fields_json,
-            collection.position,
-            collection.is_archived,
-            collection.created_at,
-            collection.updated_at,
-            collection.deleted_at,
-            collection.version,
         )
+        .bind(collection.id.to_string())
+        .bind(collection.workspace_id.to_string())
+        .bind(&collection.name)
+        .bind(&collection.description)
+        .bind(collection.parent_id.map(|id| id.to_string()))
+        .bind(&collection.icon)
+        .bind(&collection.color)
+        .bind(&settings_json)
+        .bind(&custom_fields_json)
+        .bind(collection.position)
+        .bind(collection.is_archived)
+        .bind(collection.created_at)
+        .bind(collection.updated_at)
+        .bind(collection.deleted_at)
+        .bind(collection.version as i64)
         .execute(self.pool())
         .await?;
 
@@ -80,8 +80,7 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
     }
 
     async fn get_collection(&self, id: &KnowledgeCollectionId) -> Result<Option<KnowledgeCollection>> {
-        let row = query_as!(
-            KnowledgeCollectionRow,
+        let row = query_as::<_, KnowledgeCollectionRow>(
             r#"
             SELECT id, workspace_id, name, description, parent_id,
                    icon, color, settings, custom_fields,
@@ -89,8 +88,8 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
             FROM knowledge_collections
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -98,8 +97,7 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
     }
 
     async fn list_collections(&self, workspace_id: &WorkspaceId) -> Result<Vec<KnowledgeCollection>> {
-        let rows = query_as!(
-            KnowledgeCollectionRow,
+        let rows = query_as::<_, KnowledgeCollectionRow>(
             r#"
             SELECT id, workspace_id, name, description, parent_id,
                    icon, color, settings, custom_fields,
@@ -108,8 +106,8 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
             WHERE workspace_id = ? AND deleted_at IS NULL
             ORDER BY position ASC, updated_at DESC
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -120,7 +118,7 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
         let settings_json = serde_json::to_string(&collection.settings)?;
         let custom_fields_json = serde_json::to_string(&collection.custom_fields)?;
 
-        query!(
+        query(
             r#"
             UPDATE knowledge_collections
             SET name = ?, description = ?, parent_id = ?,
@@ -128,19 +126,19 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
                 position = ?, is_archived = ?, updated_at = ?, version = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            collection.name,
-            collection.description,
-            collection.parent_id.map(|id| id.to_string()),
-            collection.icon,
-            collection.color,
-            settings_json,
-            custom_fields_json,
-            collection.position,
-            collection.is_archived,
-            collection.updated_at,
-            collection.version,
-            collection.id.to_string(),
         )
+        .bind(&collection.name)
+        .bind(&collection.description)
+        .bind(collection.parent_id.map(|id| id.to_string()))
+        .bind(&collection.icon)
+        .bind(&collection.color)
+        .bind(&settings_json)
+        .bind(&custom_fields_json)
+        .bind(collection.position)
+        .bind(collection.is_archived)
+        .bind(collection.updated_at)
+        .bind(collection.version as i64)
+        .bind(collection.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -148,16 +146,17 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
     }
 
     async fn delete_collection(&self, id: &KnowledgeCollectionId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE knowledge_collections
             SET deleted_at = ?, updated_at = ?, version = version + 1
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -172,7 +171,7 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
         let metadata_json = serde_json::to_string(&item.metadata)?;
         let seo_json = serde_json::to_string(&item.seo)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO knowledge_items (
                 id, workspace_id, collection_id, title, content, excerpt,
@@ -183,32 +182,32 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
                 created_at, updated_at, deleted_at, version
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            item.id.to_string(),
-            item.workspace_id.to_string(),
-            item.collection_id.to_string(),
-            item.title,
-            item.content,
-            item.excerpt,
-            item.status.to_string(),
-            tags_json,
-            backlinks_json,
-            links_json,
-            item.author_id.to_string(),
-            item.last_editor_id.to_string(),
-            item.published_at,
-            item.featured_image,
-            custom_fields_json,
-            metadata_json,
-            seo_json,
-            item.word_count,
-            item.reading_time,
-            item.is_pinned,
-            item.is_published,
-            item.created_at,
-            item.updated_at,
-            item.deleted_at,
-            item.version,
         )
+        .bind(item.id.to_string())
+        .bind(item.workspace_id.to_string())
+        .bind(item.collection_id.to_string())
+        .bind(&item.title)
+        .bind(&item.content)
+        .bind(&item.excerpt)
+        .bind(item.status.to_string())
+        .bind(&tags_json)
+        .bind(&backlinks_json)
+        .bind(&links_json)
+        .bind(item.author_id.to_string())
+        .bind(item.last_editor_id.to_string())
+        .bind(item.published_at)
+        .bind(&item.featured_image)
+        .bind(&custom_fields_json)
+        .bind(&metadata_json)
+        .bind(&seo_json)
+        .bind(item.word_count)
+        .bind(item.reading_time)
+        .bind(item.is_pinned)
+        .bind(item.is_published)
+        .bind(item.created_at)
+        .bind(item.updated_at)
+        .bind(item.deleted_at)
+        .bind(item.version as i64)
         .execute(self.pool())
         .await?;
 
@@ -216,8 +215,7 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
     }
 
     async fn get_item(&self, id: &KnowledgeItemId) -> Result<Option<KnowledgeItem>> {
-        let row = query_as!(
-            KnowledgeItemRow,
+        let row = query_as::<_, KnowledgeItemRow>(
             r#"
             SELECT id, workspace_id, collection_id, title, content, excerpt,
                    status, tags, backlinks, links,
@@ -228,8 +226,8 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
             FROM knowledge_items
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -274,7 +272,7 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
         let metadata_json = serde_json::to_string(&item.metadata)?;
         let seo_json = serde_json::to_string(&item.seo)?;
 
-        query!(
+        query(
             r#"
             UPDATE knowledge_items
             SET title = ?, content = ?, excerpt = ?, status = ?,
@@ -286,27 +284,27 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
                 updated_at = ?, version = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            item.title,
-            item.content,
-            item.excerpt,
-            item.status.to_string(),
-            tags_json,
-            backlinks_json,
-            links_json,
-            item.last_editor_id.to_string(),
-            item.published_at,
-            item.featured_image,
-            custom_fields_json,
-            metadata_json,
-            seo_json,
-            item.word_count,
-            item.reading_time,
-            item.is_pinned,
-            item.is_published,
-            item.updated_at,
-            item.version,
-            item.id.to_string(),
         )
+        .bind(&item.title)
+        .bind(&item.content)
+        .bind(&item.excerpt)
+        .bind(item.status.to_string())
+        .bind(&tags_json)
+        .bind(&backlinks_json)
+        .bind(&links_json)
+        .bind(item.last_editor_id.to_string())
+        .bind(item.published_at)
+        .bind(&item.featured_image)
+        .bind(&custom_fields_json)
+        .bind(&metadata_json)
+        .bind(&seo_json)
+        .bind(item.word_count)
+        .bind(item.reading_time)
+        .bind(item.is_pinned)
+        .bind(item.is_published)
+        .bind(item.updated_at)
+        .bind(item.version as i64)
+        .bind(item.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -314,16 +312,17 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
     }
 
     async fn delete_item(&self, id: &KnowledgeItemId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE knowledge_items
             SET deleted_at = ?, updated_at = ?, version = version + 1
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -332,10 +331,9 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
 
     async fn search_items(&self, workspace_id: &WorkspaceId, query_str: &str, limit: Option<usize>) -> Result<Vec<KnowledgeItem>> {
         let limit = limit.unwrap_or(20);
-        let search_pattern = format("%{}%", query_str);
+        let search_pattern = format!("%{}%", query_str);
 
-        let rows = query_as!(
-            KnowledgeItemRow,
+        let rows = query_as::<_, KnowledgeItemRow>(
             r#"
             SELECT id, workspace_id, collection_id, title, content, excerpt,
                    status, tags, backlinks, links,
@@ -352,13 +350,13 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
                 updated_at DESC
             LIMIT ?
             "#,
-            workspace_id.to_string(),
-            search_pattern,
-            search_pattern,
-            search_pattern,
-            search_pattern,
-            limit as i64
         )
+        .bind(workspace_id.to_string())
+        .bind(&search_pattern)
+        .bind(&search_pattern)
+        .bind(&search_pattern)
+        .bind(&search_pattern)
+        .bind(limit as i64)
         .fetch_all(self.pool())
         .await?;
 
@@ -366,6 +364,7 @@ impl KnowledgeRepositoryTrait for KnowledgeRepository {
     }
 }
 
+#[derive(FromRow)]
 struct KnowledgeCollectionRow {
     id: String,
     workspace_id: String,
@@ -387,11 +386,11 @@ struct KnowledgeCollectionRow {
 impl From<KnowledgeCollectionRow> for KnowledgeCollection {
     fn from(row: KnowledgeCollectionRow) -> Self {
         Self {
-            id: KnowledgeCollectionId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
+            id: KnowledgeCollectionId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
             name: row.name,
             description: row.description,
-            parent_id: row.parent_id.map(|s| KnowledgeCollectionId::from(koreos_common::id::EntityId::parse_str(&s).unwrap())),
+            parent_id: row.parent_id.map(|s| KnowledgeCollectionId::from(koreos_common::id::EntityId::parse(&s).unwrap())),
             icon: row.icon,
             color: row.color,
             settings: serde_json::from_str(&row.settings).unwrap_or_default(),
@@ -406,6 +405,7 @@ impl From<KnowledgeCollectionRow> for KnowledgeCollection {
     }
 }
 
+#[derive(FromRow)]
 struct KnowledgeItemRow {
     id: String,
     workspace_id: String,
@@ -437,9 +437,9 @@ struct KnowledgeItemRow {
 impl From<KnowledgeItemRow> for KnowledgeItem {
     fn from(row: KnowledgeItemRow) -> Self {
         Self {
-            id: KnowledgeItemId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
-            collection_id: KnowledgeItemId::from(koreos_common::id::EntityId::parse_str(&row.collection_id).unwrap()),
+            id: KnowledgeItemId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
+            collection_id: KnowledgeCollectionId::from(koreos_common::id::EntityId::parse(&row.collection_id).unwrap()),
             title: row.title,
             content: row.content,
             excerpt: row.excerpt,
@@ -454,8 +454,8 @@ impl From<KnowledgeItemRow> for KnowledgeItem {
             tags: serde_json::from_str(&row.tags).unwrap_or_default(),
             backlinks: serde_json::from_str(&row.backlinks).unwrap_or_default(),
             links: serde_json::from_str(&row.links).unwrap_or_default(),
-            author_id: koreos_common::id::EntityId::parse_str(&row.author_id).unwrap(),
-            last_editor_id: koreos_common::id::EntityId::parse_str(&row.last_editor_id).unwrap(),
+            author_id: koreos_common::id::EntityId::parse(&row.author_id).unwrap(),
+            last_editor_id: koreos_common::id::EntityId::parse(&row.last_editor_id).unwrap(),
             published_at: row.published_at,
             featured_image: row.featured_image,
             custom_fields: serde_json::from_str(&row.custom_fields).unwrap_or_default(),

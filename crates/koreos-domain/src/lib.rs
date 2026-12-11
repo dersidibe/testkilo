@@ -20,6 +20,11 @@ pub mod tag;
 pub mod comment;
 pub mod attachment;
 
+// Re-export validation from koreos-common for use in validate attributes
+pub mod validation {
+    pub use koreos_common::validation::*;
+}
+
 pub use workspace::{Workspace, WorkspaceType, WorkspaceSettings, WorkspaceMember, WorkspaceRole};
 pub use project::{Project, ProjectStatus, ProjectPriority};
 pub use task::{
@@ -74,5 +79,6 @@ pub mod prelude {
     pub use crate::tag::{Tag, TagCategory};
     pub use crate::comment::{Comment, CommentThread};
     pub use crate::attachment::{Attachment, AttachmentType};
-    pub use crate::koreos_common::prelude::*;
+    pub use koreos_common::{EntityId, IdGenerator, UlidGenerator, UuidGenerator, Error, Result};
+    pub use koreos_common::validation::{Validatable, ValidationError, ValidationErrors, patterns};
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, Search, Filter, Clock, User, Bell, MessageSquare, FileText, FolderKanban, ListTodo, Bot, GitBranch } from 'lucide-react';
+import { Activity as ActivityIcon, Search, Filter, Clock, User, Bell, MessageSquare, FileText, FolderKanban, ListTodo, Bot, GitBranch } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,7 +31,7 @@ export function Activity() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Activity className="h-8 w-8" />
+            <ActivityIcon className="h-8 w-8" />
             Activity
           </h1>
           <p className="text-muted-foreground">Track all activity across your workspaces</p>

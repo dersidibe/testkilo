@@ -83,6 +83,22 @@ pub enum AgentRole {
     Coordinator,
     Custom,
 }
+impl std::fmt::Display for AgentRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AgentRole::Assistant => write!(f, "assistant"),
+            AgentRole::Researcher => write!(f, "researcher"),
+            AgentRole::Analyst => write!(f, "analyst"),
+            AgentRole::Writer => write!(f, "writer"),
+            AgentRole::Coder => write!(f, "coder"),
+            AgentRole::Reviewer => write!(f, "reviewer"),
+            AgentRole::Planner => write!(f, "planner"),
+            AgentRole::Executor => write!(f, "executor"),
+            AgentRole::Coordinator => write!(f, "coordinator"),
+            AgentRole::Custom => write!(f, "custom"),
+        }
+    }
+}
 
 /// Agent execution mode
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +107,15 @@ pub enum AgentExecutionMode {
     Local,
     Remote,
     Hybrid,
+}
+impl std::fmt::Display for AgentExecutionMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AgentExecutionMode::Local => write!(f, "local"),
+            AgentExecutionMode::Remote => write!(f, "remote"),
+            AgentExecutionMode::Hybrid => write!(f, "hybrid"),
+        }
+    }
 }
 
 /// Agent model configuration

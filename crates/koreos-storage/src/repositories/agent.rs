@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{AgentId, EntityId, WorkspaceId};
 use koreos_domain::agent::{Agent, AgentExecutionMode, AgentModelConfig, AgentPermissions, AgentResourceLimits, AgentRetryPolicy, AgentRole};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -47,7 +47,7 @@ impl AgentRepositoryTrait for AgentRepository {
         let tags_json = serde_json::to_string(&agent.tags)?;
         let custom_fields_json = serde_json::to_string(&agent.custom_fields)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO agents (
                 id, workspace_id, name, description, instructions, role,
@@ -57,28 +57,28 @@ impl AgentRepositoryTrait for AgentRepository {
                 created_at, updated_at, deleted_at, version
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            agent.id.to_string(),
-            agent.workspace_id.to_string(),
-            agent.name,
-            agent.description,
-            agent.instructions,
-            agent.role.to_string(),
-            model_config_json,
-            agent.execution_mode.to_string(),
-            enabled_tools_json,
-            permissions_json,
-            resource_limits_json,
-            agent.timeout_seconds,
-            retry_policy_json,
-            agent.is_enabled,
-            agent.is_system,
-            tags_json,
-            custom_fields_json,
-            agent.created_at,
-            agent.updated_at,
-            agent.deleted_at,
-            agent.version,
         )
+        .bind(agent.id.to_string())
+        .bind(agent.workspace_id.to_string())
+        .bind(&agent.name)
+        .bind(&agent.description)
+        .bind(&agent.instructions)
+        .bind(agent.role.to_string())
+        .bind(&model_config_json)
+        .bind(agent.execution_mode.to_string())
+        .bind(&enabled_tools_json)
+        .bind(&permissions_json)
+        .bind(&resource_limits_json)
+        .bind(agent.timeout_seconds)
+        .bind(&retry_policy_json)
+        .bind(agent.is_enabled)
+        .bind(agent.is_system)
+        .bind(&tags_json)
+        .bind(&custom_fields_json)
+        .bind(agent.created_at)
+        .bind(agent.updated_at)
+        .bind(agent.deleted_at)
+        .bind(agent.version as i64)
         .execute(self.pool())
         .await?;
 
@@ -86,8 +86,7 @@ impl AgentRepositoryTrait for AgentRepository {
     }
 
     async fn get(&self, id: &AgentId) -> Result<Option<Agent>> {
-        let row = query_as!(
-            AgentRow,
+        let row = query_as::<_, AgentRow>(
             r#"
             SELECT id, workspace_id, name, description, instructions, role,
                    model_config, execution_mode, enabled_tools,
@@ -97,8 +96,8 @@ impl AgentRepositoryTrait for AgentRepository {
             FROM agents
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -106,8 +105,7 @@ impl AgentRepositoryTrait for AgentRepository {
     }
 
     async fn list(&self, workspace_id: &WorkspaceId) -> Result<Vec<Agent>> {
-        let rows = query_as!(
-            AgentRow,
+        let rows = query_as::<_, AgentRow>(
             r#"
             SELECT id, workspace_id, name, description, instructions, role,
                    model_config, execution_mode, enabled_tools,
@@ -118,8 +116,8 @@ impl AgentRepositoryTrait for AgentRepository {
             WHERE workspace_id = ? AND deleted_at IS NULL
             ORDER BY updated_at DESC
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -135,7 +133,7 @@ impl AgentRepositoryTrait for AgentRepository {
         let tags_json = serde_json::to_string(&agent.tags)?;
         let custom_fields_json = serde_json::to_string(&agent.custom_fields)?;
 
-        query!(
+        query(
             r#"
             UPDATE agents
             SET name = ?, description = ?, instructions = ?, role = ?,
@@ -146,25 +144,25 @@ impl AgentRepositoryTrait for AgentRepository {
                 updated_at = ?, version = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            agent.name,
-            agent.description,
-            agent.instructions,
-            agent.role.to_string(),
-            model_config_json,
-            agent.execution_mode.to_string(),
-            enabled_tools_json,
-            permissions_json,
-            resource_limits_json,
-            agent.timeout_seconds,
-            retry_policy_json,
-            agent.is_enabled,
-            agent.is_system,
-            tags_json,
-            custom_fields_json,
-            agent.updated_at,
-            agent.version,
-            agent.id.to_string(),
         )
+        .bind(&agent.name)
+        .bind(&agent.description)
+        .bind(&agent.instructions)
+        .bind(agent.role.to_string())
+        .bind(&model_config_json)
+        .bind(agent.execution_mode.to_string())
+        .bind(&enabled_tools_json)
+        .bind(&permissions_json)
+        .bind(&resource_limits_json)
+        .bind(agent.timeout_seconds)
+        .bind(&retry_policy_json)
+        .bind(agent.is_enabled)
+        .bind(agent.is_system)
+        .bind(&tags_json)
+        .bind(&custom_fields_json)
+        .bind(agent.updated_at)
+        .bind(agent.version as i64)
+        .bind(agent.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -172,16 +170,17 @@ impl AgentRepositoryTrait for AgentRepository {
     }
 
     async fn delete(&self, id: &AgentId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE agents
             SET deleted_at = ?, updated_at = ?, version = version + 1
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -189,6 +188,7 @@ impl AgentRepositoryTrait for AgentRepository {
     }
 }
 
+#[derive(FromRow)]
 struct AgentRow {
     id: String,
     workspace_id: String,
@@ -216,8 +216,8 @@ struct AgentRow {
 impl From<AgentRow> for Agent {
     fn from(row: AgentRow) -> Self {
         Self {
-            id: AgentId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
+            id: AgentId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
             name: row.name,
             description: row.description,
             instructions: row.instructions,

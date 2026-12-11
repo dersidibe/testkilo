@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use koreos_common::error::Result;
 use koreos_common::id::{EntityId};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::sync::Arc;
 
 use crate::BaseRepository;
@@ -31,6 +31,15 @@ pub enum SyncOperationType {
     Update,
     Delete,
 }
+impl std::fmt::Display for SyncOperationType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SyncOperationType::Create => write!(f, "create"),
+            SyncOperationType::Update => write!(f, "update"),
+            SyncOperationType::Delete => write!(f, "delete"),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncStatus {
@@ -39,6 +48,17 @@ pub enum SyncStatus {
     Completed,
     Failed,
     Conflict,
+}
+impl std::fmt::Display for SyncStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SyncStatus::Pending => write!(f, "pending"),
+            SyncStatus::InProgress => write!(f, "in_progress"),
+            SyncStatus::Completed => write!(f, "completed"),
+            SyncStatus::Failed => write!(f, "failed"),
+            SyncStatus::Conflict => write!(f, "conflict"),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +82,17 @@ pub enum InboxStatus {
     Completed,
     Failed,
     Conflict,
+}
+impl std::fmt::Display for InboxStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            InboxStatus::Pending => write!(f, "pending"),
+            InboxStatus::Processing => write!(f, "processing"),
+            InboxStatus::Completed => write!(f, "completed"),
+            InboxStatus::Failed => write!(f, "failed"),
+            InboxStatus::Conflict => write!(f, "conflict"),
+        }
+    }
 }
 
 #[async_trait]
@@ -103,7 +134,7 @@ impl SyncRepositoryTrait for SyncRepository {
     async fn create_outbox_operation(&self, operation: &SyncOperation) -> Result<()> {
         let payload_json = serde_json::to_string(&operation.payload)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO sync_outbox (
                 id, workspace_id, entity_type, entity_id, operation,
@@ -111,19 +142,19 @@ impl SyncRepositoryTrait for SyncRepository {
                 created_at, updated_at, acknowledged_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            operation.id.to_string(),
-            operation.workspace_id.to_string(),
-            operation.entity_type,
-            operation.entity_id.to_string(),
-            operation.operation.to_string(),
-            payload_json,
-            operation.status.to_string(),
-            operation.retry_count,
-            operation.last_error,
-            operation.created_at,
-            operation.updated_at,
-            operation.acknowledged_at,
         )
+        .bind(operation.id.to_string())
+        .bind(operation.workspace_id.to_string())
+        .bind(&operation.entity_type)
+        .bind(operation.entity_id.to_string())
+        .bind(operation.operation.to_string())
+        .bind(&payload_json)
+        .bind(operation.status.to_string())
+        .bind(operation.retry_count)
+        .bind(&operation.last_error)
+        .bind(operation.created_at)
+        .bind(operation.updated_at)
+        .bind(operation.acknowledged_at)
         .execute(self.pool())
         .await?;
 
@@ -131,8 +162,7 @@ impl SyncRepositoryTrait for SyncRepository {
     }
 
     async fn get_pending_outbox(&self, workspace_id: &EntityId, limit: usize) -> Result<Vec<SyncOperation>> {
-        let rows = query_as!(
-            SyncOperationRow,
+        let rows = query_as::<_, SyncOperationRow>(
             r#"
             SELECT id, workspace_id, entity_type, entity_id, operation,
                    payload, status, retry_count, last_error,
@@ -142,32 +172,32 @@ impl SyncRepositoryTrait for SyncRepository {
             ORDER BY retry_count ASC, created_at ASC
             LIMIT ?
             "#,
-            workspace_id.to_string(),
-            limit as i64
         )
+        .bind(workspace_id.to_string())
+        .bind(limit as i64)
         .fetch_all(self.pool())
         .await?;
 
-        Ok(rows.into_iter().map(Into::into).collect())
+        Ok(rows.into_iter().map(Into::into).collect::<Vec<SyncOperation>>())
     }
 
     async fn update_outbox_operation(&self, operation: &SyncOperation) -> Result<()> {
         let payload_json = serde_json::to_string(&operation.payload)?;
 
-        query!(
+        query(
             r#"
             UPDATE sync_outbox
             SET status = ?, retry_count = ?, last_error = ?,
                 updated_at = ?, acknowledged_at = ?
             WHERE id = ?
             "#,
-            operation.status.to_string(),
-            operation.retry_count,
-            operation.last_error,
-            operation.updated_at,
-            operation.acknowledged_at,
-            operation.id.to_string(),
         )
+        .bind(operation.status.to_string())
+        .bind(operation.retry_count)
+        .bind(&operation.last_error)
+        .bind(operation.updated_at)
+        .bind(operation.acknowledged_at)
+        .bind(operation.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -175,16 +205,17 @@ impl SyncRepositoryTrait for SyncRepository {
     }
 
     async fn mark_outbox_completed(&self, id: &EntityId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE sync_outbox
             SET status = 'completed', updated_at = ?, acknowledged_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -192,16 +223,17 @@ impl SyncRepositoryTrait for SyncRepository {
     }
 
     async fn mark_outbox_failed(&self, id: &EntityId, error: &str) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE sync_outbox
             SET status = 'failed', last_error = ?, updated_at = ?
             WHERE id = ?
             "#,
-            error,
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(error)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -209,15 +241,16 @@ impl SyncRepositoryTrait for SyncRepository {
     }
 
     async fn increment_outbox_retry(&self, id: &EntityId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE sync_outbox
             SET retry_count = retry_count + 1, status = 'pending', updated_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -227,24 +260,24 @@ impl SyncRepositoryTrait for SyncRepository {
     async fn create_inbox_operation(&self, operation: &InboxOperation) -> Result<()> {
         let payload_json = serde_json::to_string(&operation.payload)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO sync_inbox (
                 id, workspace_id, entity_type, entity_id, operation,
                 payload, source_client_id, status, processed_at, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            operation.id.to_string(),
-            operation.workspace_id.to_string(),
-            operation.entity_type,
-            operation.entity_id.to_string(),
-            operation.operation.to_string(),
-            payload_json,
-            operation.source_client_id,
-            operation.status.to_string(),
-            operation.processed_at,
-            operation.created_at,
         )
+        .bind(operation.id.to_string())
+        .bind(operation.workspace_id.to_string())
+        .bind(&operation.entity_type)
+        .bind(operation.entity_id.to_string())
+        .bind(operation.operation.to_string())
+        .bind(&payload_json)
+        .bind(&operation.source_client_id)
+        .bind(operation.status.to_string())
+        .bind(operation.processed_at)
+        .bind(operation.created_at)
         .execute(self.pool())
         .await?;
 
@@ -252,8 +285,7 @@ impl SyncRepositoryTrait for SyncRepository {
     }
 
     async fn get_pending_inbox(&self, workspace_id: &EntityId, limit: usize) -> Result<Vec<InboxOperation>> {
-        let rows = query_as!(
-            InboxOperationRow,
+        let rows = query_as::<_, InboxOperationRow>(
             r#"
             SELECT id, workspace_id, entity_type, entity_id, operation,
                    payload, source_client_id, status, processed_at, created_at
@@ -262,28 +294,28 @@ impl SyncRepositoryTrait for SyncRepository {
             ORDER BY created_at ASC
             LIMIT ?
             "#,
-            workspace_id.to_string(),
-            limit as i64
         )
+        .bind(workspace_id.to_string())
+        .bind(limit as i64)
         .fetch_all(self.pool())
         .await?;
 
-        Ok(rows.into_iter().map(Into::into).collect())
+        Ok(rows.into_iter().map(Into::into).collect::<Vec<InboxOperation>>())
     }
 
     async fn update_inbox_operation(&self, operation: &InboxOperation) -> Result<()> {
         let payload_json = serde_json::to_string(&operation.payload)?;
 
-        query!(
+        query(
             r#"
             UPDATE sync_inbox
             SET status = ?, processed_at = ?
             WHERE id = ?
             "#,
-            operation.status.to_string(),
-            operation.processed_at,
-            operation.id.to_string(),
         )
+        .bind(operation.status.to_string())
+        .bind(operation.processed_at)
+        .bind(operation.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -291,15 +323,16 @@ impl SyncRepositoryTrait for SyncRepository {
     }
 
     async fn mark_inbox_completed(&self, id: &EntityId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE sync_inbox
             SET status = 'completed', processed_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -307,15 +340,16 @@ impl SyncRepositoryTrait for SyncRepository {
     }
 
     async fn mark_inbox_failed(&self, id: &EntityId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE sync_inbox
             SET status = 'failed', processed_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -323,6 +357,7 @@ impl SyncRepositoryTrait for SyncRepository {
     }
 }
 
+#[derive(FromRow)]
 struct SyncOperationRow {
     id: String,
     workspace_id: String,
@@ -341,10 +376,10 @@ struct SyncOperationRow {
 impl From<SyncOperationRow> for SyncOperation {
     fn from(row: SyncOperationRow) -> Self {
         Self {
-            id: koreos_common::id::EntityId::parse_str(&row.id).unwrap(),
-            workspace_id: koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap(),
+            id: koreos_common::id::EntityId::parse(&row.id).unwrap(),
+            workspace_id: koreos_common::id::EntityId::parse(&row.workspace_id).unwrap(),
             entity_type: row.entity_type,
-            entity_id: koreos_common::id::EntityId::parse_str(&row.entity_id).unwrap(),
+            entity_id: koreos_common::id::EntityId::parse(&row.entity_id).unwrap(),
             operation: match row.operation.as_str() {
                 "create" => SyncOperationType::Create,
                 "update" => SyncOperationType::Update,
@@ -369,6 +404,7 @@ impl From<SyncOperationRow> for SyncOperation {
     }
 }
 
+#[derive(FromRow)]
 struct InboxOperationRow {
     id: String,
     workspace_id: String,
@@ -385,10 +421,10 @@ struct InboxOperationRow {
 impl From<InboxOperationRow> for InboxOperation {
     fn from(row: InboxOperationRow) -> Self {
         Self {
-            id: koreos_common::id::EntityId::parse_str(&row.id).unwrap(),
-            workspace_id: koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap(),
+            id: koreos_common::id::EntityId::parse(&row.id).unwrap(),
+            workspace_id: koreos_common::id::EntityId::parse(&row.workspace_id).unwrap(),
             entity_type: row.entity_type,
-            entity_id: koreos_common::id::EntityId::parse_str(&row.entity_id).unwrap(),
+            entity_id: koreos_common::id::EntityId::parse(&row.entity_id).unwrap(),
             operation: match row.operation.as_str() {
                 "create" => SyncOperationType::Create,
                 "update" => SyncOperationType::Update,

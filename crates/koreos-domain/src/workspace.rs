@@ -216,9 +216,9 @@ impl Default for WorkspaceSettings {
             retention_days: 30,
             max_file_size: 50 * 1024 * 1024, // 50 MB
             allowed_extensions: vec![
-                "md", "txt", "json", "yaml", "yml", "toml",
-                "png", "jpg", "jpeg", "gif", "webp", "svg",
-                "pdf", "doc", "docx", "xls", "xlsx", "csv",
+                "md".to_string(), "txt".to_string(), "json".to_string(), "yaml".to_string(), "yml".to_string(), "toml".to_string(),
+                "png".to_string(), "jpg".to_string(), "jpeg".to_string(), "gif".to_string(), "webp".to_string(), "svg".to_string(),
+                "pdf".to_string(), "doc".to_string(), "docx".to_string(), "xls".to_string(), "xlsx".to_string(), "csv".to_string(),
             ],
             enable_agents: true,
             enable_workflows: true,
@@ -475,6 +475,40 @@ impl Default for WorkspaceRole {
     }
 }
 
+impl std::fmt::Display for WorkspaceRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WorkspaceRole::Owner => write!(f, "owner"),
+            WorkspaceRole::Admin => write!(f, "admin"),
+            WorkspaceRole::Member => write!(f, "member"),
+            WorkspaceRole::Viewer => write!(f, "viewer"),
+        }
+    }
+}
+
+impl std::fmt::Display for ProjectView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ProjectView::Kanban => write!(f, "kanban"),
+            ProjectView::List => write!(f, "list"),
+            ProjectView::Calendar => write!(f, "calendar"),
+            ProjectView::Timeline => write!(f, "timeline"),
+            ProjectView::Gantt => write!(f, "gantt"),
+        }
+    }
+}
+
+impl std::fmt::Display for TaskView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TaskView::List => write!(f, "list"),
+            TaskView::Kanban => write!(f, "kanban"),
+            TaskView::Calendar => write!(f, "calendar"),
+            TaskView::Table => write!(f, "table"),
+        }
+    }
+}
+
 impl WorkspaceRole {
     /// Get the hierarchy level (higher = more permissions)
     pub fn level(&self) -> u8 {
@@ -515,6 +549,12 @@ impl WorkspaceRole {
 /// Workspace permissions bitflags
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspacePermissions(u64);
+
+impl Default for WorkspacePermissions {
+    fn default() -> Self {
+        Self(0)
+    }
+}
 
 impl WorkspacePermissions {
     /// Create empty permissions

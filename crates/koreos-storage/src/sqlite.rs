@@ -139,14 +139,14 @@ impl Filter {
             FilterOperator::Lte => format!("{} <= ?", self.field),
             FilterOperator::Like => format!("{} LIKE ?", self.field),
             FilterOperator::ILike => format!("{} LIKE ?", self.field), // SQLite doesn't have ILIKE by default
-            FilterOperator::In => format!("{} IN ({})", self.field, {
-                let arr = self.value.as_array().unwrap_or(&vec![]);
-                (0..arr.len()).map(|_| "?").collect::<Vec<_>>().join(",")
-            }),
-            FilterOperator::NotIn => format!("{} NOT IN ({})", self.field, {
-                let arr = self.value.as_array().unwrap_or(&vec![]);
-                (0..arr.len()).map(|_| "?").collect::<Vec<_>>().join(",")
-            }),
+            FilterOperator::In => {
+                let len = self.value.as_array().map(|a| a.len()).unwrap_or(0);
+                format!("{} IN ({})", self.field, (0..len).map(|_| "?").collect::<Vec<_>>().join(","))
+            },
+            FilterOperator::NotIn => {
+                let len = self.value.as_array().map(|a| a.len()).unwrap_or(0);
+                format!("{} NOT IN ({})", self.field, (0..len).map(|_| "?").collect::<Vec<_>>().join(","))
+            },
             FilterOperator::IsNull => format!("{} IS NULL", self.field),
             FilterOperator::IsNotNull => format!("{} IS NOT NULL", self.field),
         }

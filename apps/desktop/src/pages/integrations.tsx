@@ -88,7 +88,7 @@ export function Integrations() {
                   </div>
                 </CardContent>
               </Card>
-            )}
+            ))}
           </div>
         </CardContent>
       </Card>

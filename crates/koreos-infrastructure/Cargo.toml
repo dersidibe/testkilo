@@ -23,12 +23,13 @@ uuid = { workspace = true }
 chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+regex = { workspace = true }
 
 # Additional dependencies
 redis = { version = "0.24", features = ["tokio-comp", "connection-manager"] }
-deadpool-redis = { version = "0.15", features = ["tokio"] }
+deadpool-redis = { version = "0.15", features = ["rt_tokio_1"] }
 
 [dev-dependencies]
 proptest = { workspace = true }
 tempfile = { workspace = true }
-testcontainers = { version = "0.18", features = ["postgres", "redis"] }
+testcontainers = { version = "0.17", features = ["default"] }

@@ -80,6 +80,24 @@ pub enum IntegrationCategory {
     Custom,
     Other,
 }
+impl std::fmt::Display for IntegrationCategory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            IntegrationCategory::VersionControl => write!(f, "version_control"),
+            IntegrationCategory::Communication => write!(f, "communication"),
+            IntegrationCategory::ProjectManagement => write!(f, "project_management"),
+            IntegrationCategory::Calendar => write!(f, "calendar"),
+            IntegrationCategory::Email => write!(f, "email"),
+            IntegrationCategory::Storage => write!(f, "storage"),
+            IntegrationCategory::Database => write!(f, "database"),
+            IntegrationCategory::Monitoring => write!(f, "monitoring"),
+            IntegrationCategory::Analytics => write!(f, "analytics"),
+            IntegrationCategory::AI => write!(f, "a_i"),
+            IntegrationCategory::Custom => write!(f, "custom"),
+            IntegrationCategory::Other => write!(f, "other"),
+        }
+    }
+}
 
 /// Integration type
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +109,18 @@ pub enum IntegrationType {
     App,
     Plugin,
     Custom,
+}
+impl std::fmt::Display for IntegrationType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            IntegrationType::Api => write!(f, "api"),
+            IntegrationType::Webhook => write!(f, "webhook"),
+            IntegrationType::OAuth => write!(f, "o_auth"),
+            IntegrationType::App => write!(f, "app"),
+            IntegrationType::Plugin => write!(f, "plugin"),
+            IntegrationType::Custom => write!(f, "custom"),
+        }
+    }
 }
 
 /// Integration configuration
@@ -162,4 +192,17 @@ pub enum IntegrationStatus {
     RateLimited,
     Disabled,
     Expired,
+}
+impl std::fmt::Display for IntegrationStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            IntegrationStatus::Disconnected => write!(f, "disconnected"),
+            IntegrationStatus::Connecting => write!(f, "connecting"),
+            IntegrationStatus::Connected => write!(f, "connected"),
+            IntegrationStatus::Error => write!(f, "error"),
+            IntegrationStatus::RateLimited => write!(f, "rate_limited"),
+            IntegrationStatus::Disabled => write!(f, "disabled"),
+            IntegrationStatus::Expired => write!(f, "expired"),
+        }
+    }
 }

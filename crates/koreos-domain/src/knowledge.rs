@@ -9,6 +9,17 @@ use koreos_common::id::{EntityId, KnowledgeCollectionId, KnowledgeItemId, Worksp
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
+use regex::Regex;
+use std::sync::OnceLock;
+
+/// Color hex regex pattern (#RRGGBB)
+static COLOR_HEX_PATTERN: OnceLock<Regex> = OnceLock::new();
+
+/// Initialize the color hex regex (must be called before validation)
+fn init_color_hex_regex() -> &'static Regex {
+    COLOR_HEX_PATTERN.get_or_init(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap())
+}
+
 /// Knowledge collection
 #[derive(Debug, Clone, Serialize, Deserialize, Validate)]
 pub struct KnowledgeCollection {
@@ -33,7 +44,7 @@ pub struct KnowledgeCollection {
     pub icon: Option<String>,
 
     /// Collection color (hex)
-    #[validate(regex(path = "crate::validation::patterns::COLOR_HEX"))]
+    #[validate(regex(path = "COLOR_HEX_PATTERN"))]
     pub color: Option<String>,
 
     /// Collection settings
@@ -341,10 +352,9 @@ impl KnowledgeItem {
 
     /// Remove a tag
     pub fn remove_tag(&mut self, tag: &str) {
-        if self.tags.retain(|t| t != tag) {
-            self.updated_at = Utc::now();
-            self.version += 1;
-        }
+        self.tags.retain(|t| t != tag);
+        self.updated_at = Utc::now();
+        self.version += 1;
     }
 
     /// Add a link
@@ -358,10 +368,9 @@ impl KnowledgeItem {
 
     /// Remove a link
     pub fn remove_link(&mut self, target_id: &KnowledgeItemId) {
-        if self.links.retain(|t| t != target_id) {
-            self.updated_at = Utc::now();
-            self.version += 1;
-        }
+        self.links.retain(|t| t != target_id);
+        self.updated_at = Utc::now();
+        self.version += 1;
     }
 
     /// Add a backlink
@@ -375,10 +384,9 @@ impl KnowledgeItem {
 
     /// Remove a backlink
     pub fn remove_backlink(&mut self, source_id: &KnowledgeItemId) {
-        if self.backlinks.retain(|t| t != source_id) {
-            self.updated_at = Utc::now();
-            self.version += 1;
-        }
+        self.backlinks.retain(|t| t != source_id);
+        self.updated_at = Utc::now();
+        self.version += 1;
     }
 
     /// Publish the item
@@ -424,6 +432,17 @@ pub enum KnowledgeItemStatus {
     Archived,
     Deleted,
 }
+impl std::fmt::Display for KnowledgeItemStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            KnowledgeItemStatus::Draft => write!(f, "draft"),
+            KnowledgeItemStatus::InReview => write!(f, "in_review"),
+            KnowledgeItemStatus::Published => write!(f, "published"),
+            KnowledgeItemStatus::Archived => write!(f, "archived"),
+            KnowledgeItemStatus::Deleted => write!(f, "deleted"),
+        }
+    }
+}
 
 impl Default for KnowledgeItemStatus {
     fn default() -> Self {
@@ -446,7 +465,7 @@ pub struct KnowledgeItemSeo {
     pub canonical_url: Option<String>,
 
     /// Open Graph title
-    #[validate(length(max = 60)]
+    #[validate(length(max = 60))]
     pub og_title: Option<String>,
 
     /// Open Graph description
@@ -480,7 +499,7 @@ pub struct KnowledgeTag {
     pub name: String,
 
     /// Tag color (hex)
-    #[validate(regex(path = "crate::validation::patterns::COLOR_HEX"))]
+    #[validate(regex(path = "COLOR_HEX_PATTERN"))]
     pub color: Option<String>,
 
     /// Tag description

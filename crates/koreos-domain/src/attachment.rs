@@ -62,6 +62,17 @@ pub enum StorageProvider {
     Azure,
     Custom,
 }
+impl std::fmt::Display for StorageProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StorageProvider::Local => write!(f, "local"),
+            StorageProvider::S3 => write!(f, "s3"),
+            StorageProvider::Gcs => write!(f, "gcs"),
+            StorageProvider::Azure => write!(f, "azure"),
+            StorageProvider::Custom => write!(f, "custom"),
+        }
+    }
+}
 
 /// Attachment metadata
 #[derive(Debug, Clone, Serialize, Deserialize, Validate, Default)]

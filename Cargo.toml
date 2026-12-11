@@ -7,8 +7,12 @@ members = [
     "crates/koreos-infrastructure",
     "crates/koreos-storage",
     "crates/koreos-events",
+    "crates/koreos-sync",
+    "crates/koreos-agent-runtime",
+    "crates/koreos-workflow",
+    "crates/koreos-plugin-api",
+    "crates/koreos-security",
     "apps/desktop/src-tauri",
-    "apps/server",
 ]
 
 [workspace.package]
@@ -29,20 +33,20 @@ thiserror = "1.0"
 anyhow = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
-uuid = { version = "1.8", features = ["v4", "v7", "serde", "uuid-macro"] }
+uuid = { version = "1.8", features = ["v4", "v7", "serde", "v8"] }
 chrono = { version = "0.4", features = ["serde"] }
 url = "2.5"
 regex = "1.10"
 once_cell = "1.19"
 
 # Database
-sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "postgres", "chrono", "uuid", "migrate", "offline"] }
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "postgres", "chrono", "uuid", "migrate"] }
 sqlite = "0.36"
 rusqlite = { version = "0.31", features = ["bundled", "modern_sqlite", "serde_json"] }
 
 # Configuration
 config = { version = "0.14", features = ["toml"] }
-figment = { version = "0.11", features = ["toml", "serde"] }
+figment = { version = "0.10", features = ["toml"] }
 
 # HTTP
 axum = "0.7"
@@ -54,7 +58,7 @@ reqwest = { version = "0.12", features = ["json", "rustls-tls", "stream", "multi
 
 # Authentication & Security
 argon2 = "0.5"
-jsonwebtoken = { version = "9.3", features = ["chrono"] }
+jsonwebtoken = "9.3"
 ring = "0.17"
 aes-gcm = "0.10"
 zeroize = "1.8"
@@ -78,7 +82,7 @@ ulid = { version = "1.2", features = ["serde"] }
 validator = "0.17"
 
 # Tauri
-tauri = { version = "2.0", features = ["sqlite", "shell-open", "fs-all", "dialog-all", "process-all", "protocol-all", "cli", "updater"] }
+tauri = "2.0"
 tauri-plugin-sql = { version = "2.0", features = ["sqlite"] }
 tauri-plugin-store = "2.0"
 tauri-plugin-opener = "2.0"
@@ -94,10 +98,10 @@ ts-rs = { version = "7.0", features = ["serde"] }
 
 # AI/ML
 rig-core = "0.14"
-mcp = { version = "0.1", features = ["client", "server"] }
+mcp = "0.1"
 
 # WebAssembly
-wasmtime = { version = "25.0", features = ["component-model-async"] }
+wasmtime = { version = "25.0", features = ["component-model", "async"] }
 
 [workspace.lints.rust]
 unused_crate_dependencies = "warn"

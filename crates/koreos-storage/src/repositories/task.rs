@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, ProjectId, TaskId, WorkspaceId};
 use koreos_domain::task::{Task, TaskPriority, TaskStatus};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -48,7 +48,7 @@ impl TaskRepositoryTrait for TaskRepository {
         let custom_fields_json = serde_json::to_string(&task.custom_fields)?;
         let metadata_json = serde_json::to_string(&task.metadata)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO tasks (
                 id, workspace_id, project_id, parent_task_id,
@@ -60,37 +60,37 @@ impl TaskRepositoryTrait for TaskRepository {
                 recurring_parent_id, created_at, updated_at, deleted_at, version
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            task.id.to_string(),
-            task.workspace_id.to_string(),
-            task.project_id.map(|id| id.to_string()),
-            task.parent_task_id.map(|id| id.to_string()),
-            task.title,
-            task.description,
-            task.status.to_string(),
-            task.priority.to_string(),
-            task.assignee_id.map(|id| id.to_string()),
-            task.reporter_id.to_string(),
-            task.due_date,
-            task.start_date,
-            task.completed_at,
-            task.estimated_effort,
-            task.actual_effort,
-            task.time_spent,
-            tags_json,
-            labels_json,
-            task.position,
-            dependencies_json,
-            checklists_json,
-            custom_fields_json,
-            metadata_json,
-            task.is_recurring,
-            task.recurrence_rule,
-            task.recurring_parent_id.map(|id| id.to_string()),
-            task.created_at,
-            task.updated_at,
-            task.deleted_at,
-            task.version,
         )
+        .bind(task.id.to_string())
+        .bind(task.workspace_id.to_string())
+        .bind(task.project_id.map(|id| id.to_string()))
+        .bind(task.parent_task_id.map(|id| id.to_string()))
+        .bind(&task.title)
+        .bind(&task.description)
+        .bind(task.status.to_string())
+        .bind(task.priority.to_string())
+        .bind(task.assignee_id.map(|id| id.to_string()))
+        .bind(task.reporter_id.to_string())
+        .bind(task.due_date)
+        .bind(task.start_date)
+        .bind(task.completed_at)
+        .bind(task.estimated_effort)
+        .bind(task.actual_effort)
+        .bind(task.time_spent)
+        .bind(&tags_json)
+        .bind(&labels_json)
+        .bind(task.position)
+        .bind(&dependencies_json)
+        .bind(&checklists_json)
+        .bind(&custom_fields_json)
+        .bind(&metadata_json)
+        .bind(task.is_recurring)
+        .bind(&task.recurrence_rule)
+        .bind(task.recurring_parent_id.map(|id| id.to_string()))
+        .bind(task.created_at)
+        .bind(task.updated_at)
+        .bind(task.deleted_at)
+        .bind(task.version as i64)
         .execute(self.pool())
         .await?;
 
@@ -98,8 +98,7 @@ impl TaskRepositoryTrait for TaskRepository {
     }
 
     async fn get(&self, id: &TaskId) -> Result<Option<Task>> {
-        let row = query_as!(
-            TaskRow,
+        let row = query_as::<_, TaskRow>(
             r#"
             SELECT id, workspace_id, project_id, parent_task_id,
                    title, description, status, priority,
@@ -111,8 +110,8 @@ impl TaskRepositoryTrait for TaskRepository {
             FROM tasks
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -158,7 +157,7 @@ impl TaskRepositoryTrait for TaskRepository {
         let custom_fields_json = serde_json::to_string(&task.custom_fields)?;
         let metadata_json = serde_json::to_string(&task.metadata)?;
 
-        query!(
+        query(
             r#"
             UPDATE tasks
             SET title = ?, description = ?, status = ?, priority = ?,
@@ -171,30 +170,30 @@ impl TaskRepositoryTrait for TaskRepository {
                 updated_at = ?, version = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            task.title,
-            task.description,
-            task.status.to_string(),
-            task.priority.to_string(),
-            task.assignee_id.map(|id| id.to_string()),
-            task.due_date,
-            task.start_date,
-            task.completed_at,
-            task.estimated_effort,
-            task.actual_effort,
-            task.time_spent,
-            tags_json,
-            labels_json,
-            task.position,
-            dependencies_json,
-            checklists_json,
-            custom_fields_json,
-            metadata_json,
-            task.is_recurring,
-            task.recurrence_rule,
-            task.updated_at,
-            task.version,
-            task.id.to_string(),
         )
+        .bind(&task.title)
+        .bind(&task.description)
+        .bind(task.status.to_string())
+        .bind(task.priority.to_string())
+        .bind(task.assignee_id.map(|id| id.to_string()))
+        .bind(task.due_date)
+        .bind(task.start_date)
+        .bind(task.completed_at)
+        .bind(task.estimated_effort)
+        .bind(task.actual_effort)
+        .bind(task.time_spent)
+        .bind(&tags_json)
+        .bind(&labels_json)
+        .bind(task.position)
+        .bind(&dependencies_json)
+        .bind(&checklists_json)
+        .bind(&custom_fields_json)
+        .bind(&metadata_json)
+        .bind(task.is_recurring)
+        .bind(&task.recurrence_rule)
+        .bind(task.updated_at)
+        .bind(task.version as i64)
+        .bind(task.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -202,16 +201,17 @@ impl TaskRepositoryTrait for TaskRepository {
     }
 
     async fn delete(&self, id: &TaskId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE tasks
             SET deleted_at = ?, updated_at = ?, version = version + 1
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -219,8 +219,7 @@ impl TaskRepositoryTrait for TaskRepository {
     }
 
     async fn get_by_assignee(&self, assignee_id: &EntityId) -> Result<Vec<Task>> {
-        let rows = query_as!(
-            TaskRow,
+        let rows = query_as::<_, TaskRow>(
             r#"
             SELECT id, workspace_id, project_id, parent_task_id,
                    title, description, status, priority,
@@ -233,8 +232,8 @@ impl TaskRepositoryTrait for TaskRepository {
             WHERE assignee_id = ? AND deleted_at IS NULL
             ORDER BY due_date ASC, priority DESC, updated_at DESC
             "#,
-            assignee_id.to_string()
         )
+        .bind(assignee_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -242,8 +241,7 @@ impl TaskRepositoryTrait for TaskRepository {
     }
 
     async fn get_by_reporter(&self, reporter_id: &EntityId) -> Result<Vec<Task>> {
-        let rows = query_as!(
-            TaskRow,
+        let rows = query_as::<_, TaskRow>(
             r#"
             SELECT id, workspace_id, project_id, parent_task_id,
                    title, description, status, priority,
@@ -256,8 +254,8 @@ impl TaskRepositoryTrait for TaskRepository {
             WHERE reporter_id = ? AND deleted_at IS NULL
             ORDER BY updated_at DESC
             "#,
-            reporter_id.to_string()
         )
+        .bind(reporter_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -265,6 +263,7 @@ impl TaskRepositoryTrait for TaskRepository {
     }
 }
 
+#[derive(FromRow)]
 struct TaskRow {
     id: String,
     workspace_id: String,
@@ -301,10 +300,10 @@ struct TaskRow {
 impl From<TaskRow> for Task {
     fn from(row: TaskRow) -> Self {
         Self {
-            id: TaskId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
-            project_id: row.project_id.map(|s| koreos_common::id::ProjectId::from(koreos_common::id::EntityId::parse_str(&s).unwrap())),
-            parent_task_id: row.parent_task_id.map(|s| TaskId::from(koreos_common::id::EntityId::parse_str(&s).unwrap())),
+            id: TaskId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
+            project_id: row.project_id.map(|s| koreos_common::id::ProjectId::from(koreos_common::id::EntityId::parse(&s).unwrap())),
+            parent_task_id: row.parent_task_id.map(|s| TaskId::from(koreos_common::id::EntityId::parse(&s).unwrap())),
             title: row.title,
             description: row.description,
             status: match row.status.as_str() {
@@ -325,8 +324,8 @@ impl From<TaskRow> for Task {
                 "critical" => TaskPriority::Critical,
                 _ => TaskPriority::Medium,
             },
-            assignee_id: row.assignee_id.map(|s| koreos_common::id::EntityId::parse_str(&s).unwrap()),
-            reporter_id: koreos_common::id::EntityId::parse_str(&row.reporter_id).unwrap(),
+            assignee_id: row.assignee_id.map(|s| koreos_common::id::EntityId::parse(&s).unwrap()),
+            reporter_id: koreos_common::id::EntityId::parse(&row.reporter_id).unwrap(),
             due_date: row.due_date,
             start_date: row.start_date,
             completed_at: row.completed_at,
@@ -342,7 +341,7 @@ impl From<TaskRow> for Task {
             metadata: serde_json::from_str(&row.metadata).unwrap_or_default(),
             is_recurring: row.is_recurring,
             recurrence_rule: row.recurrence_rule,
-            recurring_parent_id: row.recurring_parent_id.map(|s| TaskId::from(koreos_common::id::EntityId::parse_str(&s).unwrap())),
+            recurring_parent_id: row.recurring_parent_id.map(|s| TaskId::from(koreos_common::id::EntityId::parse(&s).unwrap())),
             created_at: row.created_at,
             updated_at: row.updated_at,
             deleted_at: row.deleted_at,

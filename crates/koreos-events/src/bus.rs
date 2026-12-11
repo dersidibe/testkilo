@@ -82,21 +82,21 @@ impl EventBus {
     /// Publish an activity event
     #[instrument(skip(self, event))]
     pub async fn publish_activity(&self, event: ActivityEvent) {
-        debug!("Publishing activity event: {} for entity {}", event.action, event.entity_id);
+        debug!("Publishing activity event: {:?} for entity {}", event.action, event.entity_id);
         if let Err(e) = self.activity_sender.send(event.clone()) {
             error!("Failed to publish activity event: {}", e);
         }
-        await self.dispatch_to_handlers("activity", &event).await;
+        self.dispatch_to_handlers("activity", &event).await;
     }
 
     /// Publish an audit event
     #[instrument(skip(self, event))]
     pub async fn publish_audit(&self, event: AuditEvent) {
-        debug!("Publishing audit event: {} for resource {}", event.event_type, event.resource_id.unwrap_or_default());
+        debug!("Publishing audit event: {:?} for resource {:?}", event.event_type, event.resource_id);
         if let Err(e) = self.audit_sender.send(event.clone()) {
             error!("Failed to publish audit event: {}", e);
         }
-        await self.dispatch_to_handlers("audit", &event).await;
+        self.dispatch_to_handlers("audit", &event).await;
     }
 
     /// Publish a domain event
@@ -106,11 +106,11 @@ impl EventBus {
         if let Err(e) = self.domain_sender.send(event.clone()) {
             error!("Failed to publish domain event: {}", e);
         }
-        await self.dispatch_to_handlers("domain", &event).await;
+        self.dispatch_to_handlers("domain", &event).await;
     }
 
     /// Dispatch event to registered handlers
-    async fn dispatch_to_handlers(&self, event_category: &str, event: &dyn std::fmt::Debug) {
+    async fn dispatch_to_handlers(&self, event_category: &str, event: &(dyn std::any::Any + Send + Sync)) {
         let handlers = self.handlers.read().await;
         let event_type = format!("{}:{}", event_category, std::any::type_name_of_val(event));
         

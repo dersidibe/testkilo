@@ -1,6 +1,6 @@
 'use client';
 
-import { Bot, Plus, Search, Filter, Zap, Cpu, Activity, Settings, Play, Pause, Edit, Trash2 } from 'lucide-react';
+import { Bot, Plus, Search, Filter, Zap, Cpu, Activity, Settings, Play, Pause, Edit, Trash2, MoreHorizontal } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -118,7 +118,7 @@ export function Agents() {
                   </div>
                 </CardContent>
               </Card>
-            )}
+            ))}
           </div>
         </CardContent>
       </Card>

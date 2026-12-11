@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, ProjectId, WorkspaceId};
 use koreos_domain::project::{Project, ProjectPriority, ProjectStatus};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -44,7 +44,7 @@ impl ProjectRepositoryTrait for ProjectRepository {
         let metadata_json = serde_json::to_string(&project.metadata)?;
         let tags_json = serde_json::to_string(&project.tags)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO projects (
                 id, workspace_id, name, description, status, priority,
@@ -53,28 +53,28 @@ impl ProjectRepositoryTrait for ProjectRepository {
                 is_archived, position, created_at, updated_at, deleted_at, version
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            project.id.to_string(),
-            project.workspace_id.to_string(),
-            project.name,
-            project.description,
-            project.status.to_string(),
-            project.priority.to_string(),
-            project.owner_id.to_string(),
-            project.start_date,
-            project.due_date,
-            project.completed_at,
-            tags_json,
-            custom_fields_json,
-            metadata_json,
-            project.color,
-            project.icon,
-            project.is_archived,
-            project.position,
-            project.created_at,
-            project.updated_at,
-            project.deleted_at,
-            project.version,
         )
+        .bind(project.id.to_string())
+        .bind(project.workspace_id.to_string())
+        .bind(&project.name)
+        .bind(&project.description)
+        .bind(project.status.to_string())
+        .bind(project.priority.to_string())
+        .bind(project.owner_id.to_string())
+        .bind(project.start_date)
+        .bind(project.due_date)
+        .bind(project.completed_at)
+        .bind(&tags_json)
+        .bind(&custom_fields_json)
+        .bind(&metadata_json)
+        .bind(&project.color)
+        .bind(&project.icon)
+        .bind(project.is_archived)
+        .bind(project.position)
+        .bind(project.created_at)
+        .bind(project.updated_at)
+        .bind(project.deleted_at)
+        .bind(project.version as i64)
         .execute(self.pool())
         .await?;
 
@@ -82,8 +82,7 @@ impl ProjectRepositoryTrait for ProjectRepository {
     }
 
     async fn get(&self, id: &ProjectId) -> Result<Option<Project>> {
-        let row = query_as!(
-            ProjectRow,
+        let row = query_as::<_, ProjectRow>(
             r#"
             SELECT id, workspace_id, name, description, status, priority,
                    owner_id, start_date, due_date, completed_at,
@@ -92,8 +91,8 @@ impl ProjectRepositoryTrait for ProjectRepository {
             FROM projects
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -101,8 +100,7 @@ impl ProjectRepositoryTrait for ProjectRepository {
     }
 
     async fn list(&self, workspace_id: &WorkspaceId) -> Result<Vec<Project>> {
-        let rows = query_as!(
-            ProjectRow,
+        let rows = query_as::<_, ProjectRow>(
             r#"
             SELECT id, workspace_id, name, description, status, priority,
                    owner_id, start_date, due_date, completed_at,
@@ -112,8 +110,8 @@ impl ProjectRepositoryTrait for ProjectRepository {
             WHERE workspace_id = ? AND deleted_at IS NULL
             ORDER BY position ASC, updated_at DESC
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -125,7 +123,7 @@ impl ProjectRepositoryTrait for ProjectRepository {
         let metadata_json = serde_json::to_string(&project.metadata)?;
         let tags_json = serde_json::to_string(&project.tags)?;
 
-        query!(
+        query(
             r#"
             UPDATE projects
             SET name = ?, description = ?, status = ?, priority = ?,
@@ -135,24 +133,24 @@ impl ProjectRepositoryTrait for ProjectRepository {
                 updated_at = ?, version = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            project.name,
-            project.description,
-            project.status.to_string(),
-            project.priority.to_string(),
-            project.start_date,
-            project.due_date,
-            project.completed_at,
-            tags_json,
-            custom_fields_json,
-            metadata_json,
-            project.color,
-            project.icon,
-            project.is_archived,
-            project.position,
-            project.updated_at,
-            project.version,
-            project.id.to_string(),
         )
+        .bind(&project.name)
+        .bind(&project.description)
+        .bind(project.status.to_string())
+        .bind(project.priority.to_string())
+        .bind(project.start_date)
+        .bind(project.due_date)
+        .bind(project.completed_at)
+        .bind(&tags_json)
+        .bind(&custom_fields_json)
+        .bind(&metadata_json)
+        .bind(&project.color)
+        .bind(&project.icon)
+        .bind(project.is_archived)
+        .bind(project.position)
+        .bind(project.updated_at)
+        .bind(project.version as i64)
+        .bind(project.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -160,16 +158,17 @@ impl ProjectRepositoryTrait for ProjectRepository {
     }
 
     async fn delete(&self, id: &ProjectId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE projects
             SET deleted_at = ?, updated_at = ?, version = version + 1
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -177,8 +176,7 @@ impl ProjectRepositoryTrait for ProjectRepository {
     }
 
     async fn get_by_owner(&self, owner_id: &EntityId) -> Result<Vec<Project>> {
-        let rows = query_as!(
-            ProjectRow,
+        let rows = query_as::<_, ProjectRow>(
             r#"
             SELECT id, workspace_id, name, description, status, priority,
                    owner_id, start_date, due_date, completed_at,
@@ -188,8 +186,8 @@ impl ProjectRepositoryTrait for ProjectRepository {
             WHERE owner_id = ? AND deleted_at IS NULL
             ORDER BY updated_at DESC
             "#,
-            owner_id.to_string()
         )
+        .bind(owner_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -197,6 +195,7 @@ impl ProjectRepositoryTrait for ProjectRepository {
     }
 }
 
+#[derive(FromRow)]
 struct ProjectRow {
     id: String,
     workspace_id: String,
@@ -224,8 +223,8 @@ struct ProjectRow {
 impl From<ProjectRow> for Project {
     fn from(row: ProjectRow) -> Self {
         Self {
-            id: ProjectId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
+            id: ProjectId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
             name: row.name,
             description: row.description,
             status: match row.status.as_str() {
@@ -244,7 +243,7 @@ impl From<ProjectRow> for Project {
                 "critical" => ProjectPriority::Critical,
                 _ => ProjectPriority::Medium,
             },
-            owner_id: koreos_common::id::EntityId::parse_str(&row.owner_id).unwrap(),
+            owner_id: koreos_common::id::EntityId::parse(&row.owner_id).unwrap(),
             start_date: row.start_date,
             due_date: row.due_date,
             completed_at: row.completed_at,

@@ -8,7 +8,7 @@ pub mod handler;
 pub mod publisher;
 pub mod subscriber;
 
-pub use bus::EventBus;
+pub use bus::{EventBus, EventPublisherTrait};
 pub use handler::EventHandler;
 pub use publisher::EventPublisher;
 pub use subscriber::EventSubscriber;

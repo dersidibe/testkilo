@@ -5,6 +5,7 @@
 use async_trait::async_trait;
 use koreos_common::error::Result;
 use koreos_domain::activity::{ActivityEvent, AuditEvent, DomainEvent};
+use std::sync::Arc;
 
 /// Event handler trait
 #[async_trait]
@@ -34,7 +35,7 @@ pub trait EventHandler: Send + Sync {
     }
 
     /// Generic handle method for dynamic dispatch
-    async fn handle(&self, event: &dyn std::fmt::Debug) -> Result<()> {
+    async fn handle(&self, event: &(dyn std::any::Any + Send + Sync)) -> Result<()> {
         // Try to downcast to known event types
         if let Some(activity) = event.downcast_ref::<ActivityEvent>() {
             return self.handle_activity(activity).await;
@@ -99,7 +100,7 @@ impl EventHandler for BaseEventHandler {
 /// Function-based event handler
 pub struct FunctionEventHandler<F>
 where
-    F: Fn(&dyn std::fmt::Debug) -> Result<()> + Send + Sync,
+    F: Fn(&(dyn std::any::Any + Send + Sync)) -> Result<()> + Send + Sync,
 {
     id: String,
     event_types: Vec<String>,
@@ -108,7 +109,7 @@ where
 
 impl<F> FunctionEventHandler<F>
 where
-    F: Fn(&dyn std::fmt::Debug) -> Result<()> + Send + Sync,
+    F: Fn(&(dyn std::any::Any + Send + Sync)) -> Result<()> + Send + Sync,
 {
     pub fn new(id: impl Into<String>, event_types: Vec<String>, handler: F) -> Self {
         Self {
@@ -122,7 +123,7 @@ where
 #[async_trait]
 impl<F> EventHandler for FunctionEventHandler<F>
 where
-    F: Fn(&dyn std::fmt::Debug) -> Result<()> + Send + Sync,
+    F: Fn(&(dyn std::any::Any + Send + Sync)) -> Result<()> + Send + Sync,
 {
     fn id(&self) -> &str {
         &self.id
@@ -132,7 +133,7 @@ where
         self.event_types.clone()
     }
 
-    async fn handle(&self, event: &dyn std::fmt::Debug) -> Result<()> {
+    async fn handle(&self, event: &(dyn std::any::Any + Send + Sync)) -> Result<()> {
         (self.handler)(event)
     }
 }
@@ -162,7 +163,7 @@ impl EventHandler for CompositeEventHandler {
         self.handlers.iter().flat_map(|h| h.event_types()).collect()
     }
 
-    async fn handle(&self, event: &dyn std::fmt::Debug) -> Result<()> {
+    async fn handle(&self, event: &(dyn std::any::Any + Send + Sync)) -> Result<()> {
         for handler in &self.handlers {
             handler.handle(event).await?;
         }

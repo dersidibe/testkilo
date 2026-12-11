@@ -10,6 +10,17 @@ use koreos_common::id::{EntityId, ProjectId, TaskId, WorkspaceId};
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
+use regex::Regex;
+use std::sync::OnceLock;
+
+/// Color hex regex pattern (#RRGGBB)
+static COLOR_HEX_PATTERN: OnceLock<Regex> = OnceLock::new();
+
+/// Initialize the color hex regex (must be called before validation)
+fn init_color_hex_regex() -> &'static Regex {
+    COLOR_HEX_PATTERN.get_or_init(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap())
+}
+
 /// Task entity
 #[derive(Debug, Clone, Serialize, Deserialize, Validate)]
 pub struct Task {
@@ -271,10 +282,9 @@ impl Task {
 
     /// Remove a tag
     pub fn remove_tag(&mut self, tag: &str) {
-        if self.tags.retain(|t| t != tag) {
-            self.updated_at = Utc::now();
-            self.version += 1;
-        }
+        self.tags.retain(|t| t != tag);
+        self.updated_at = Utc::now();
+        self.version += 1;
     }
 
     /// Add a label
@@ -288,10 +298,9 @@ impl Task {
 
     /// Remove a label
     pub fn remove_label(&mut self, label_id: &EntityId) {
-        if self.labels.retain(|l| &l.id != label_id) {
-            self.updated_at = Utc::now();
-            self.version += 1;
-        }
+        self.labels.retain(|l| &l.id != label_id);
+        self.updated_at = Utc::now();
+        self.version += 1;
     }
 
     /// Add a dependency
@@ -305,10 +314,9 @@ impl Task {
 
     /// Remove a dependency
     pub fn remove_dependency(&mut self, depends_on_task_id: &TaskId) {
-        if self.dependencies.retain(|d| &d.depends_on_task_id != depends_on_task_id) {
-            self.updated_at = Utc::now();
-            self.version += 1;
-        }
+        self.dependencies.retain(|d| &d.depends_on_task_id != depends_on_task_id);
+        self.updated_at = Utc::now();
+        self.version += 1;
     }
 
     /// Add a checklist
@@ -320,10 +328,9 @@ impl Task {
 
     /// Remove a checklist
     pub fn remove_checklist(&mut self, checklist_id: &EntityId) {
-        if self.checklists.retain(|c| &c.id != checklist_id) {
-            self.updated_at = Utc::now();
-            self.version += 1;
-        }
+        self.checklists.retain(|c| &c.id != checklist_id);
+        self.updated_at = Utc::now();
+        self.version += 1;
     }
 
     /// Get completion percentage from checklists
@@ -662,7 +669,7 @@ pub struct TaskLabel {
     pub name: String,
 
     /// Label color (hex)
-    #[validate(regex(path = "crate::validation::patterns::COLOR_HEX"))]
+    #[validate(regex(path = "COLOR_HEX_PATTERN"))]
     pub color: String,
 
     /// Label description

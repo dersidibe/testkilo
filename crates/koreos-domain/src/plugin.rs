@@ -166,3 +166,16 @@ pub enum PluginStatus {
     Removing,
     Incompatible,
 }
+impl std::fmt::Display for PluginStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PluginStatus::Installed => write!(f, "installed"),
+            PluginStatus::Enabled => write!(f, "enabled"),
+            PluginStatus::Disabled => write!(f, "disabled"),
+            PluginStatus::Error => write!(f, "error"),
+            PluginStatus::Updating => write!(f, "updating"),
+            PluginStatus::Removing => write!(f, "removing"),
+            PluginStatus::Incompatible => write!(f, "incompatible"),
+        }
+    }
+}

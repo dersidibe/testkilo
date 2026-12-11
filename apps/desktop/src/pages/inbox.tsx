@@ -1,6 +1,6 @@
 'use client';
 
-import { Inbox, Plus, Filter, Search, Settings } from 'lucide-react';
+import { Inbox as InboxIcon, Plus, Filter, Search, Settings } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +11,7 @@ export function Inbox() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Inbox className="h-8 w-8" />
+            <InboxIcon className="h-8 w-8" />
             Inbox
           </h1>
           <p className="text-muted-foreground">Capture tasks, ideas, and notes quickly</p>
@@ -34,7 +34,7 @@ export function Inbox() {
               <Button variant="outline"><Settings className="h-4 w-4" /></Button>
             </div>
             <div className="text-center py-12 text-muted-foreground">
-              <Inbox className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <InboxIcon className="h-12 w-12 mx-auto mb-4 opacity-50" />
               <p className="text-lg">Your inbox is empty</p>
               <p className="text-sm">Click "Capture" to add your first item</p>
             </div>

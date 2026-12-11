@@ -56,18 +56,29 @@ impl Default for UserSettings {
 }
 
 /// Theme
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
+    #[default]
+    System,
     Light,
     Dark,
-    System,
+}
+impl std::fmt::Display for Theme {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Theme::System => write!(f, "system"),
+            Theme::Light => write!(f, "light"),
+            Theme::Dark => write!(f, "dark"),
+        }
+    }
 }
 
 /// Language
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
+    #[default]
     English,
     Spanish,
     French,
@@ -78,6 +89,22 @@ pub enum Language {
     Portuguese,
     Russian,
     Italian,
+}
+impl std::fmt::Display for Language {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Language::English => write!(f, "english"),
+            Language::Spanish => write!(f, "spanish"),
+            Language::French => write!(f, "french"),
+            Language::German => write!(f, "german"),
+            Language::Japanese => write!(f, "japanese"),
+            Language::Chinese => write!(f, "chinese"),
+            Language::Korean => write!(f, "korean"),
+            Language::Portuguese => write!(f, "portuguese"),
+            Language::Russian => write!(f, "russian"),
+            Language::Italian => write!(f, "italian"),
+        }
+    }
 }
 
 /// Notification settings

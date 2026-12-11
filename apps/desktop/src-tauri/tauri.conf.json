@@ -24,7 +24,6 @@
         "transparent": false,
         "visible": true,
         "hiddenTitle": false,
-        "titleBarStyle": "visible",
         "dragDropEnabled": true
       }
     ],

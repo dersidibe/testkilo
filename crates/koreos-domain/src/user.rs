@@ -53,7 +53,7 @@ impl User {
 }
 
 /// User profile
-#[derive(Debug, Clone, Serialize, Deserialize, Validate, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Validate)]
 pub struct UserProfile {
     #[validate(length(max = 500))]
     pub bio: Option<String>,
@@ -84,7 +84,7 @@ impl Default for UserProfile {
 }
 
 /// User preferences
-#[derive(Debug, Clone, Serialize, Deserialize, Validate, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Validate)]
 pub struct UserPreferences {
     pub theme: crate::settings::Theme,
     pub language: crate::settings::Language,
@@ -118,12 +118,22 @@ impl Default for UserPreferences {
 }
 
 /// Week start day
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum WeekStart {
-    Sunday,
+    #[default]
     Monday,
+    Sunday,
     Saturday,
+}
+impl std::fmt::Display for WeekStart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WeekStart::Monday => write!(f, "monday"),
+            WeekStart::Sunday => write!(f, "sunday"),
+            WeekStart::Saturday => write!(f, "saturday"),
+        }
+    }
 }
 
 /// Notification preferences

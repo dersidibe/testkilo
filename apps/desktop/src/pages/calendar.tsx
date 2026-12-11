@@ -1,12 +1,12 @@
 'use client';
 
-import { Calendar, Plus, ChevronLeft, ChevronRight, Today, Grid, List } from 'lucide-react';
+import { Calendar as CalendarIcon, Plus, ChevronLeft, ChevronRight, Grid, List } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 import { useState } from 'react';
 
-export function CalendarView() {
+export function Calendar() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [view, setView] = useState<'month' | 'week' | 'day'>('month');
 
@@ -46,14 +46,14 @@ export function CalendarView() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Calendar className="h-8 w-8" />
+            <CalendarIcon className="h-8 w-8" />
             Calendar
           </h1>
           <p className="text-muted-foreground">Schedule and track your events</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" onClick={() => setCurrentDate(new Date())}>
-            <Today className="h-4 w-4" />
+            <CalendarIcon className="h-4 w-4" />
           </Button>
           <Button variant="outline" size="icon" onClick={() => setView('month')}>
             <Grid className="h-4 w-4" />

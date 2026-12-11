@@ -5,13 +5,24 @@ use koreos_common::id::{EntityId, WorkspaceId};
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
+use regex::Regex;
+use std::sync::OnceLock;
+
+/// Color hex regex pattern (#RRGGBB)
+static COLOR_HEX_PATTERN: OnceLock<Regex> = OnceLock::new();
+
+/// Initialize the color hex regex (must be called before validation)
+fn init_color_hex_regex() -> &'static Regex {
+    COLOR_HEX_PATTERN.get_or_init(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap())
+}
+
 /// Tag entity
 #[derive(Debug, Clone, Serialize, Deserialize, Validate)]
 pub struct Tag {
     pub id: EntityId,
     pub workspace_id: WorkspaceId,
     pub name: String,
-    #[validate(regex(path = "crate::validation::patterns::COLOR_HEX"))]
+    #[validate(regex(path = "COLOR_HEX_PATTERN"))]
     pub color: Option<String>,
     pub description: Option<String>,
     pub category: TagCategory,
@@ -56,4 +67,21 @@ pub enum TagCategory {
     Enhancement,
     Documentation,
     Custom,
+}
+impl std::fmt::Display for TagCategory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TagCategory::General => write!(f, "general"),
+            TagCategory::Priority => write!(f, "priority"),
+            TagCategory::Status => write!(f, "status"),
+            TagCategory::Type => write!(f, "type"),
+            TagCategory::Component => write!(f, "component"),
+            TagCategory::Team => write!(f, "team"),
+            TagCategory::Feature => write!(f, "feature"),
+            TagCategory::Bug => write!(f, "bug"),
+            TagCategory::Enhancement => write!(f, "enhancement"),
+            TagCategory::Documentation => write!(f, "documentation"),
+            TagCategory::Custom => write!(f, "custom"),
+        }
+    }
 }

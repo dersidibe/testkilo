@@ -1,6 +1,6 @@
 'use client';
 
-import { Settings, User, Palette, Globe, Bell, Keyboard, Shield, Database, Info, Moon, Sun, Monitor } from 'lucide-react';
+import { Settings as SettingsIcon, User, Palette, Globe, Bell, Keyboard, Shield, Database, Info, Moon, Sun, Monitor } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,14 +17,14 @@ import { Label } from '@/components/ui/label';
 import { useTheme } from 'next-themes';
 import { cn } from '@/utils/cn';
 
-export function SettingsPage() {
+export function Settings() {
   const { theme, setTheme } = useTheme();
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-          <Settings className="h-8 w-8" />
+          <SettingsIcon className="h-8 w-8" />
           Settings
         </h1>
         <p className="text-muted-foreground">Manage your preferences and configuration</p>

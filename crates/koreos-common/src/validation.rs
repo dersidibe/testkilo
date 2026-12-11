@@ -5,7 +5,8 @@
 
 use std::collections::HashMap;
 
-use crate::error::{ValidationError, ValidationErrors, Result};
+pub use crate::error::{ValidationError, ValidationErrors};
+use crate::error::Result;
 use validator::{Validate, ValidationErrors as ValidatorErrors};
 
 /// Trait for types that can be validated
@@ -44,7 +45,7 @@ impl<'a> ValidationRuleBuilder<'a> {
     }
 
     pub fn with_value(mut self, value: impl serde::Serialize) -> Self {
-        self.value = Some(serde_json::to_value(value).ok().flatten());
+        self.value = serde_json::to_value(value).ok();
         self
     }
 
@@ -132,7 +133,7 @@ impl<'a> ValidationRuleBuilder<'a> {
         self
     }
 
-    pub fn range<T: PartialOrd>(mut self, min: T, max: T, message: impl Into<String>) -> Self
+    pub fn range<T: PartialOrd + for<'de> serde::Deserialize<'de>>(mut self, min: T, max: T, message: impl Into<String>) -> Self
     where
         T: serde::Serialize,
     {
@@ -150,7 +151,7 @@ impl<'a> ValidationRuleBuilder<'a> {
         self
     }
 
-    pub fn one_of<T: PartialEq + serde::Serialize>(mut self, allowed: &[T], message: impl Into<String>) -> Self {
+    pub fn one_of<T: PartialEq + serde::Serialize + for<'de> serde::Deserialize<'de>>(mut self, allowed: &[T], message: impl Into<String>) -> Self {
         if let Some(val) = &self.value {
             if let Ok(v) = serde_json::from_value::<T>(val.clone()) {
                 if !allowed.iter().any(|a| a == &v) {
@@ -196,7 +197,7 @@ impl ValidatorErrorsExt for ValidatorErrors {
                     field: field.to_string(),
                     code: error.code.to_string(),
                     message: error.message.as_ref().map(|m| m.to_string()).unwrap_or_else(|| "Validation failed".to_string()),
-                    value: error.value.clone(),
+                    value: None,
                 });
             }
         }
@@ -209,22 +210,27 @@ pub fn validate_struct<T: Validate>(value: &T) -> Result<()> {
     value.validate().map_err(|e| e.into_koreos_errors().into())
 }
 
-/// Common validation patterns
+/// Common validation patterns (as string constants for validator crate)
 pub mod patterns {
-    use once_cell::sync::Lazy;
-    use regex::Regex;
-
-    pub static EMAIL: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$").unwrap());
-    pub static SLUG: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-z0-9]+(?:-[a-z0-9]+)*$").unwrap());
-    pub static COLOR_HEX: Lazy<Regex> = Lazy::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
-    pub static UUID: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").unwrap());
-    pub static ULID: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[0-9A-HJKMNP-TV-Z]{26}$").unwrap());
-    pub static SEMVER: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?$").unwrap());
+    /// Email regex pattern
+    pub const EMAIL: &str = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$";
+    /// Slug regex pattern (lowercase, alphanumeric, hyphens)
+    pub const SLUG: &str = r"^[a-z0-9]+(?:-[a-z0-9]+)*$";
+    /// Color hex regex pattern (#RRGGBB)
+    pub const COLOR_HEX: &str = r"^#[0-9a-fA-F]{6}$";
+    /// UUID regex pattern
+    pub const UUID: &str = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
+    /// ULID regex pattern
+    pub const ULID: &str = r"^[0-9A-HJKMNP-TV-Z]{26}$";
+    /// Semantic version regex pattern
+    pub const SEMVER: &str = r"^\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?$";
 }
 
 /// Validate a slug (lowercase, alphanumeric, hyphens)
 pub fn validate_slug(slug: &str) -> Result<()> {
-    if patterns::SLUG.is_match(slug) {
+    use regex::Regex;
+    static SLUG_REGEX: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| Regex::new(patterns::SLUG).unwrap());
+    if SLUG_REGEX.is_match(slug) {
         Ok(())
     } else {
         Err(crate::error::Error::Validation {
@@ -235,7 +241,9 @@ pub fn validate_slug(slug: &str) -> Result<()> {
 
 /// Validate a color hex code
 pub fn validate_color_hex(color: &str) -> Result<()> {
-    if patterns::COLOR_HEX.is_match(color) {
+    use regex::Regex;
+    static COLOR_HEX_REGEX: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| Regex::new(patterns::COLOR_HEX).unwrap());
+    if COLOR_HEX_REGEX.is_match(color) {
         Ok(())
     } else {
         Err(crate::error::Error::Validation {
@@ -246,7 +254,9 @@ pub fn validate_color_hex(color: &str) -> Result<()> {
 
 /// Validate a semantic version
 pub fn validate_semver(version: &str) -> Result<()> {
-    if patterns::SEMVER.is_match(version) {
+    use regex::Regex;
+    static SEMVER_REGEX: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| Regex::new(patterns::SEMVER).unwrap());
+    if SEMVER_REGEX.is_match(version) {
         Ok(())
     } else {
         Err(crate::error::Error::Validation {
@@ -309,8 +319,9 @@ impl ValidationContext {
         self.errors.entry(field.into()).or_default().push(error);
     }
 
-    pub fn add_field_error(&mut self, field: impl Into<String>, code: impl Into<String>, message: impl Into<String>) {
-        self.add_error(field, ValidationError::new(field, code, message));
+    pub fn add_field_error(&mut self, field: impl Into<String> + Clone, code: impl Into<String>, message: impl Into<String>) {
+        let field_str = field.clone().into();
+        self.add_error(field, ValidationError::new(field_str, code, message));
     }
 
     pub fn has_errors(&self) -> bool {

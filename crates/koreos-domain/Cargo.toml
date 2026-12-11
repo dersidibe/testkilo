@@ -11,7 +11,6 @@ description = "Core domain entities and value objects for KoreOS"
 
 [dependencies]
 koreos-common = { path = "../koreos-common" }
-koreos-events = { path = "../koreos-events" }
 
 # Workspace dependencies
 serde = { workspace = true }
@@ -23,6 +22,8 @@ anyhow = { workspace = true }
 validator = { workspace = true }
 ulid = { workspace = true }
 async-trait = { workspace = true }
+regex = { workspace = true }
+once_cell = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }

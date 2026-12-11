@@ -231,6 +231,21 @@ pub enum WorkflowExecutionStatus {
     Cancelled,
     TimedOut,
 }
+impl std::fmt::Display for WorkflowExecutionStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WorkflowExecutionStatus::Created => write!(f, "created"),
+            WorkflowExecutionStatus::Validating => write!(f, "validating"),
+            WorkflowExecutionStatus::Running => write!(f, "running"),
+            WorkflowExecutionStatus::Paused => write!(f, "paused"),
+            WorkflowExecutionStatus::AwaitingApproval => write!(f, "awaiting_approval"),
+            WorkflowExecutionStatus::Completed => write!(f, "completed"),
+            WorkflowExecutionStatus::Failed => write!(f, "failed"),
+            WorkflowExecutionStatus::Cancelled => write!(f, "cancelled"),
+            WorkflowExecutionStatus::TimedOut => write!(f, "timed_out"),
+        }
+    }
+}
 
 /// Workflow node execution
 #[derive(Debug, Clone, Serialize, Deserialize, Validate)]

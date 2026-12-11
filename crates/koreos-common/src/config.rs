@@ -8,8 +8,7 @@
 
 use std::path::PathBuf;
 
-use config::{Config, File, FileFormat, Environment};
-use figment::{providers::Format, Figment};
+use figment::{providers::{Env, Format, Serialized, Toml}, Figment};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -85,6 +84,7 @@ impl AppConfig {
         let local_config_file = base_dir.join("config.local.toml");
 
         let mut builder = Figment::new()
+            .merge(Serialized::defaults(AppConfig::default()))
             .merge(("app.name", "KoreOS"))
             .merge(("app.version", env!("CARGO_PKG_VERSION")))
             .merge(("database.path", base_dir.join("koreos.db").to_string_lossy().to_string()))
@@ -103,18 +103,19 @@ impl AppConfig {
 
         // Load main config file if it exists
         if config_file.exists() {
-            builder = builder.merge(File::new(config_file.to_str().unwrap(), FileFormat::Toml));
+            builder = builder.merge(Toml::file(config_file));
         }
 
         // Load local config file if it exists (for secrets/overrides)
         if local_config_file.exists() {
-            builder = builder.merge(File::new(local_config_file.to_str().unwrap(), FileFormat::Toml));
+            builder = builder.merge(Toml::file(local_config_file));
         }
 
         // Load from environment variables with KOREOS_ prefix
-        builder = builder.merge(Environment::prefixed("KOREOS_").global());
+        builder = builder.merge(Env::prefixed("KOREOS_").global());
 
-        let config: AppConfig = builder.extract()?;
+        let config: AppConfig = builder.extract()
+            .map_err(|e| Error::Configuration { message: e.to_string() })?;
 
         // Validate configuration
         config.validate()?;
@@ -229,6 +230,13 @@ pub struct DatabaseConfig {
 
     /// Run migrations on startup
     pub auto_migrate: bool,
+}
+
+impl DatabaseConfig {
+    /// Get the SQLite connection URL
+    pub fn sqlite_url(&self) -> String {
+        format!("sqlite://{}", self.path)
+    }
 }
 
 impl Default for DatabaseConfig {
@@ -444,9 +452,9 @@ impl Default for SecurityConfig {
             rate_limit_requests_per_minute: 100,
             rate_limit_burst: 20,
             allowed_file_extensions: vec![
-                "md", "txt", "json", "yaml", "yml", "toml",
-                "png", "jpg", "jpeg", "gif", "webp", "svg",
-                "pdf", "doc", "docx", "xls", "xlsx", "csv",
+                "md".to_string(), "txt".to_string(), "json".to_string(), "yaml".to_string(), "yml".to_string(), "toml".to_string(),
+                "png".to_string(), "jpg".to_string(), "jpeg".to_string(), "gif".to_string(), "webp".to_string(), "svg".to_string(),
+                "pdf".to_string(), "doc".to_string(), "docx".to_string(), "xls".to_string(), "xlsx".to_string(), "csv".to_string(),
             ],
             max_file_size_bytes: 50 * 1024 * 1024, // 50 MB
             enable_audit_logging: true,

@@ -140,7 +140,8 @@ pub fn file_stem(path: &Path) -> Option<String> {
 pub fn sanitize_filename(name: &str) -> String {
     use regex::Regex;
     static REGEX: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| {
-        Regex::new(r"[<>:\"/\\|?*\x00-\x1f]").unwrap()
+        // Use raw string with # delimiter to avoid escaping issues
+        Regex::new(r#"[<>:"\/\\|?*\x00-\x1f]"#).unwrap()
     });
     REGEX.replace_all(name, "_").to_string()
 }
@@ -259,7 +260,7 @@ where
 }
 
 /// Debounce a function call
-pub fn debounce<F>(f: F, delay: Duration) -> impl FnMut()
+pub fn debounce<F>(mut f: F, delay: Duration) -> impl FnMut()
 where
     F: FnMut(),
 {
@@ -280,7 +281,7 @@ where
 }
 
 /// Throttle a function call
-pub fn throttle<F>(f: F, interval: Duration) -> impl FnMut()
+pub fn throttle<F>(mut f: F, interval: Duration) -> impl FnMut()
 where
     F: FnMut(),
 {

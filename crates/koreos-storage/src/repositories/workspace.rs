@@ -3,9 +3,9 @@
 use async_trait::async_trait;
 use koreos_common::error::Result;
 use koreos_common::id::{EntityId, WorkspaceId};
-use koreos_domain::workspace::{Workspace, WorkspaceMember, WorkspaceRole, WorkspaceSettings, WorkspaceType};
+use koreos_domain::workspace::{Workspace, WorkspaceMember, WorkspacePermissions, WorkspaceRole, WorkspaceSettings, WorkspaceType};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::sync::Arc;
 
 use crate::BaseRepository;
@@ -52,25 +52,25 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
         let settings_json = serde_json::to_string(&workspace.settings)?;
         let metadata_json = serde_json::to_string(&workspace.metadata)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO workspaces (
                 id, name, description, workspace_type, owner_id,
                 settings, metadata, created_at, updated_at, deleted_at, version
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            workspace.id.to_string(),
-            workspace.name,
-            workspace.description,
-            workspace.workspace_type.to_string(),
-            workspace.owner_id.to_string(),
-            settings_json,
-            metadata_json,
-            workspace.created_at,
-            workspace.updated_at,
-            workspace.deleted_at,
-            workspace.version,
         )
+        .bind(workspace.id.to_string())
+        .bind(&workspace.name)
+        .bind(&workspace.description)
+        .bind(workspace.workspace_type.to_string())
+        .bind(workspace.owner_id.to_string())
+        .bind(&settings_json)
+        .bind(&metadata_json)
+        .bind(workspace.created_at)
+        .bind(workspace.updated_at)
+        .bind(workspace.deleted_at)
+        .bind(workspace.version as i64)
         .execute(self.pool())
         .await?;
 
@@ -78,16 +78,15 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     }
 
     async fn get(&self, id: &WorkspaceId) -> Result<Option<Workspace>> {
-        let row = query_as!(
-            WorkspaceRow,
+        let row = query_as::<_, WorkspaceRow>(
             r#"
             SELECT id, name, description, workspace_type, owner_id,
                    settings, metadata, created_at, updated_at, deleted_at, version
             FROM workspaces
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -95,8 +94,7 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     }
 
     async fn list(&self, user_id: &EntityId) -> Result<Vec<Workspace>> {
-        let rows = query_as!(
-            WorkspaceRow,
+        let rows = query_as::<_, WorkspaceRow>(
             r#"
             SELECT w.id, w.name, w.description, w.workspace_type, w.owner_id,
                    w.settings, w.metadata, w.created_at, w.updated_at, w.deleted_at, w.version
@@ -105,8 +103,8 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
             WHERE wm.user_id = ? AND w.deleted_at IS NULL
             ORDER BY w.updated_at DESC
             "#,
-            user_id.to_string()
         )
+        .bind(user_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -117,22 +115,22 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
         let settings_json = serde_json::to_string(&workspace.settings)?;
         let metadata_json = serde_json::to_string(&workspace.metadata)?;
 
-        query!(
+        query(
             r#"
             UPDATE workspaces
             SET name = ?, description = ?, workspace_type = ?,
                 settings = ?, metadata = ?, updated_at = ?, version = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            workspace.name,
-            workspace.description,
-            workspace.workspace_type.to_string(),
-            settings_json,
-            metadata_json,
-            workspace.updated_at,
-            workspace.version,
-            workspace.id.to_string(),
         )
+        .bind(&workspace.name)
+        .bind(&workspace.description)
+        .bind(workspace.workspace_type.to_string())
+        .bind(&settings_json)
+        .bind(&metadata_json)
+        .bind(workspace.updated_at)
+        .bind(workspace.version as i64)
+        .bind(workspace.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -140,16 +138,17 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     }
 
     async fn delete(&self, id: &WorkspaceId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE workspaces
             SET deleted_at = ?, updated_at = ?, version = version + 1
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -157,8 +156,7 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     }
 
     async fn get_by_owner(&self, owner_id: &EntityId) -> Result<Vec<Workspace>> {
-        let rows = query_as!(
-            WorkspaceRow,
+        let rows = query_as::<_, WorkspaceRow>(
             r#"
             SELECT id, name, description, workspace_type, owner_id,
                    settings, metadata, created_at, updated_at, deleted_at, version
@@ -166,8 +164,8 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
             WHERE owner_id = ? AND deleted_at IS NULL
             ORDER BY updated_at DESC
             "#,
-            owner_id.to_string()
         )
+        .bind(owner_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -177,22 +175,22 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     async fn add_member(&self, member: &WorkspaceMember) -> Result<()> {
         let permissions_json = serde_json::to_string(&member.permissions)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO workspace_members (
                 id, workspace_id, user_id, role, permissions,
                 joined_at, invited_by, accepted_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            member.id.to_string(),
-            member.workspace_id.to_string(),
-            member.user_id.to_string(),
-            member.role.to_string(),
-            permissions_json,
-            member.joined_at,
-            member.invited_by.map(|id| id.to_string()),
-            member.accepted_at,
         )
+        .bind(member.id.to_string())
+        .bind(member.workspace_id.to_string())
+        .bind(member.user_id.to_string())
+        .bind(member.role.to_string())
+        .bind(&permissions_json)
+        .bind(member.joined_at)
+        .bind(member.invited_by.map(|id| id.to_string()))
+        .bind(member.accepted_at)
         .execute(self.pool())
         .await?;
 
@@ -200,17 +198,16 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     }
 
     async fn get_member(&self, workspace_id: &WorkspaceId, user_id: &EntityId) -> Result<Option<WorkspaceMember>> {
-        let row = query_as!(
-            WorkspaceMemberRow,
+        let row = query_as::<_, WorkspaceMemberRow>(
             r#"
             SELECT id, workspace_id, user_id, role, permissions,
                    joined_at, invited_by, accepted_at
             FROM workspace_members
             WHERE workspace_id = ? AND user_id = ?
             "#,
-            workspace_id.to_string(),
-            user_id.to_string()
         )
+        .bind(workspace_id.to_string())
+        .bind(user_id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -218,8 +215,7 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     }
 
     async fn list_members(&self, workspace_id: &WorkspaceId) -> Result<Vec<WorkspaceMember>> {
-        let rows = query_as!(
-            WorkspaceMemberRow,
+        let rows = query_as::<_, WorkspaceMemberRow>(
             r#"
             SELECT id, workspace_id, user_id, role, permissions,
                    joined_at, invited_by, accepted_at
@@ -227,8 +223,8 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
             WHERE workspace_id = ?
             ORDER BY joined_at ASC
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -238,18 +234,18 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     async fn update_member(&self, member: &WorkspaceMember) -> Result<()> {
         let permissions_json = serde_json::to_string(&member.permissions)?;
 
-        query!(
+        query(
             r#"
             UPDATE workspace_members
             SET role = ?, permissions = ?, accepted_at = ?
             WHERE workspace_id = ? AND user_id = ?
             "#,
-            member.role.to_string(),
-            permissions_json,
-            member.accepted_at,
-            member.workspace_id.to_string(),
-            member.user_id.to_string(),
         )
+        .bind(member.role.to_string())
+        .bind(&permissions_json)
+        .bind(member.accepted_at)
+        .bind(member.workspace_id.to_string())
+        .bind(member.user_id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -257,14 +253,14 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     }
 
     async fn remove_member(&self, workspace_id: &WorkspaceId, user_id: &EntityId) -> Result<()> {
-        query!(
+        query(
             r#"
             DELETE FROM workspace_members
             WHERE workspace_id = ? AND user_id = ?
             "#,
-            workspace_id.to_string(),
-            user_id.to_string(),
         )
+        .bind(workspace_id.to_string())
+        .bind(user_id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -272,19 +268,19 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
     }
 
     async fn update_member_role(&self, workspace_id: &WorkspaceId, user_id: &EntityId, role: WorkspaceRole) -> Result<()> {
-        let permissions_json = serde_json::to_string(&WorkspaceRole::default().into())?;
+        let permissions_json = serde_json::to_string(&WorkspacePermissions::default())?;
 
-        query!(
+        query(
             r#"
             UPDATE workspace_members
             SET role = ?, permissions = ?
             WHERE workspace_id = ? AND user_id = ?
             "#,
-            role.to_string(),
-            permissions_json,
-            workspace_id.to_string(),
-            user_id.to_string(),
         )
+        .bind(role.to_string())
+        .bind(&permissions_json)
+        .bind(workspace_id.to_string())
+        .bind(user_id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -293,6 +289,7 @@ impl WorkspaceRepositoryTrait for WorkspaceRepository {
 }
 
 // Helper structs for database mapping
+#[derive(FromRow)]
 struct WorkspaceRow {
     id: String,
     name: String,
@@ -310,7 +307,7 @@ struct WorkspaceRow {
 impl From<WorkspaceRow> for Workspace {
     fn from(row: WorkspaceRow) -> Self {
         Self {
-            id: WorkspaceId::from(EntityId::parse_str(&row.id).unwrap()),
+            id: WorkspaceId::from(EntityId::parse(&row.id).unwrap()),
             name: row.name,
             description: row.description,
             workspace_type: match row.workspace_type.as_str() {
@@ -319,7 +316,7 @@ impl From<WorkspaceRow> for Workspace {
                 "organization" => WorkspaceType::Organization,
                 _ => WorkspaceType::Personal,
             },
-            owner_id: EntityId::parse_str(&row.owner_id).unwrap(),
+            owner_id: EntityId::parse(&row.owner_id).unwrap(),
             settings: serde_json::from_str(&row.settings).unwrap_or_default(),
             metadata: serde_json::from_str(&row.metadata).unwrap_or_default(),
             created_at: row.created_at,
@@ -330,6 +327,7 @@ impl From<WorkspaceRow> for Workspace {
     }
 }
 
+#[derive(FromRow)]
 struct WorkspaceMemberRow {
     id: String,
     workspace_id: String,
@@ -344,9 +342,9 @@ struct WorkspaceMemberRow {
 impl From<WorkspaceMemberRow> for WorkspaceMember {
     fn from(row: WorkspaceMemberRow) -> Self {
         Self {
-            id: EntityId::parse_str(&row.id).unwrap(),
-            workspace_id: WorkspaceId::from(EntityId::parse_str(&row.workspace_id).unwrap()),
-            user_id: EntityId::parse_str(&row.user_id).unwrap(),
+            id: EntityId::parse(&row.id).unwrap(),
+            workspace_id: WorkspaceId::from(EntityId::parse(&row.workspace_id).unwrap()),
+            user_id: EntityId::parse(&row.user_id).unwrap(),
             role: match row.role.as_str() {
                 "owner" => WorkspaceRole::Owner,
                 "admin" => WorkspaceRole::Admin,
@@ -356,7 +354,7 @@ impl From<WorkspaceMemberRow> for WorkspaceMember {
             },
             permissions: serde_json::from_str(&row.permissions).unwrap_or_default(),
             joined_at: row.joined_at,
-            invited_by: row.invited_by.map(|s| EntityId::parse_str(&s).unwrap()),
+            invited_by: row.invited_by.map(|s| EntityId::parse(&s).unwrap()),
             accepted_at: row.accepted_at,
         }
     }

@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, IntegrationId, WorkspaceId};
 use koreos_domain::integration::{Integration, IntegrationAuth, IntegrationCapability, IntegrationCategory, IntegrationConfig, IntegrationStatus, IntegrationType};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -45,7 +45,7 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
         let tags_json = serde_json::to_string(&integration.tags)?;
         let custom_fields_json = serde_json::to_string(&integration.custom_fields)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO integrations (
                 id, workspace_id, name, description, provider, category,
@@ -54,28 +54,28 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
                 created_by, created_at, updated_at, deleted_at, version
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            integration.id.to_string(),
-            integration.workspace_id.to_string(),
-            integration.name,
-            integration.description,
-            integration.provider,
-            integration.category.to_string(),
-            integration.integration_type.to_string(),
-            config_json,
-            auth_json,
-            capabilities_json,
-            integration.status.to_string(),
-            integration.is_enabled,
-            integration.last_sync_at,
-            integration.last_error,
-            tags_json,
-            custom_fields_json,
-            integration.created_by.to_string(),
-            integration.created_at,
-            integration.updated_at,
-            integration.deleted_at,
-            integration.version,
         )
+        .bind(integration.id.to_string())
+        .bind(integration.workspace_id.to_string())
+        .bind(&integration.name)
+        .bind(&integration.description)
+        .bind(&integration.provider)
+        .bind(integration.category.to_string())
+        .bind(integration.integration_type.to_string())
+        .bind(&config_json)
+        .bind(&auth_json)
+        .bind(&capabilities_json)
+        .bind(integration.status.to_string())
+        .bind(integration.is_enabled)
+        .bind(integration.last_sync_at)
+        .bind(&integration.last_error)
+        .bind(&tags_json)
+        .bind(&custom_fields_json)
+        .bind(integration.created_by.to_string())
+        .bind(integration.created_at)
+        .bind(integration.updated_at)
+        .bind(integration.deleted_at)
+        .bind(integration.version as i64)
         .execute(self.pool())
         .await?;
 
@@ -83,8 +83,7 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
     }
 
     async fn get(&self, id: &IntegrationId) -> Result<Option<Integration>> {
-        let row = query_as!(
-            IntegrationRow,
+        let row = query_as::<_, IntegrationRow>(
             r#"
             SELECT id, workspace_id, name, description, provider, category,
                    integration_type, config, auth, capabilities, status,
@@ -93,8 +92,8 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
             FROM integrations
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -102,8 +101,7 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
     }
 
     async fn list(&self, workspace_id: &WorkspaceId) -> Result<Vec<Integration>> {
-        let rows = query_as!(
-            IntegrationRow,
+        let rows = query_as::<_, IntegrationRow>(
             r#"
             SELECT id, workspace_id, name, description, provider, category,
                    integration_type, config, auth, capabilities, status,
@@ -113,8 +111,8 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
             WHERE workspace_id = ? AND deleted_at IS NULL
             ORDER BY updated_at DESC
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -128,7 +126,7 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
         let tags_json = serde_json::to_string(&integration.tags)?;
         let custom_fields_json = serde_json::to_string(&integration.custom_fields)?;
 
-        query!(
+        query(
             r#"
             UPDATE integrations
             SET name = ?, description = ?, provider = ?, category = ?,
@@ -138,24 +136,24 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
                 updated_at = ?, version = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            integration.name,
-            integration.description,
-            integration.provider,
-            integration.category.to_string(),
-            integration.integration_type.to_string(),
-            config_json,
-            auth_json,
-            capabilities_json,
-            integration.status.to_string(),
-            integration.is_enabled,
-            integration.last_sync_at,
-            integration.last_error,
-            tags_json,
-            custom_fields_json,
-            integration.updated_at,
-            integration.version,
-            integration.id.to_string(),
         )
+        .bind(&integration.name)
+        .bind(&integration.description)
+        .bind(&integration.provider)
+        .bind(integration.category.to_string())
+        .bind(integration.integration_type.to_string())
+        .bind(&config_json)
+        .bind(&auth_json)
+        .bind(&capabilities_json)
+        .bind(integration.status.to_string())
+        .bind(integration.is_enabled)
+        .bind(integration.last_sync_at)
+        .bind(&integration.last_error)
+        .bind(&tags_json)
+        .bind(&custom_fields_json)
+        .bind(integration.updated_at)
+        .bind(integration.version as i64)
+        .bind(integration.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -163,16 +161,17 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
     }
 
     async fn delete(&self, id: &IntegrationId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE integrations
             SET deleted_at = ?, updated_at = ?, version = version + 1
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -180,6 +179,7 @@ impl IntegrationRepositoryTrait for IntegrationRepository {
     }
 }
 
+#[derive(FromRow)]
 struct IntegrationRow {
     id: String,
     workspace_id: String,
@@ -207,8 +207,8 @@ struct IntegrationRow {
 impl From<IntegrationRow> for Integration {
     fn from(row: IntegrationRow) -> Self {
         Self {
-            id: IntegrationId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
+            id: IntegrationId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
             name: row.name,
             description: row.description,
             provider: row.provider,
@@ -254,7 +254,7 @@ impl From<IntegrationRow> for Integration {
             last_error: row.last_error,
             tags: serde_json::from_str(&row.tags).unwrap_or_default(),
             custom_fields: serde_json::from_str(&row.custom_fields).unwrap_or_default(),
-            created_by: koreos_common::id::EntityId::parse_str(&row.created_by).unwrap(),
+            created_by: koreos_common::id::EntityId::parse(&row.created_by).unwrap(),
             created_at: row.created_at,
             updated_at: row.updated_at,
             deleted_at: row.deleted_at,

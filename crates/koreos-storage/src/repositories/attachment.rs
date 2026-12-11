@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId};
 use koreos_domain::attachment::{Attachment, AttachmentMetadata, StorageProvider};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -41,7 +41,7 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
     async fn create(&self, attachment: &Attachment) -> Result<()> {
         let metadata_json = serde_json::to_string(&attachment.metadata)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO attachments (
                 id, entity_type, entity_id, file_name, file_size,
@@ -50,20 +50,20 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
                 created_at, deleted_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            attachment.id.to_string(),
-            attachment.entity_type,
-            attachment.entity_id.to_string(),
-            attachment.file_name,
-            attachment.file_size,
-            attachment.mime_type,
-            attachment.storage_path,
-            attachment.storage_provider.to_string(),
-            attachment.checksum,
-            attachment.uploaded_by.to_string(),
-            metadata_json,
-            attachment.created_at,
-            attachment.deleted_at,
         )
+        .bind(attachment.id.to_string())
+        .bind(&attachment.entity_type)
+        .bind(attachment.entity_id.to_string())
+        .bind(&attachment.file_name)
+        .bind(attachment.file_size as i64)
+        .bind(&attachment.mime_type)
+        .bind(&attachment.storage_path)
+        .bind(attachment.storage_provider.to_string())
+        .bind(&attachment.checksum)
+        .bind(attachment.uploaded_by.to_string())
+        .bind(&metadata_json)
+        .bind(attachment.created_at)
+        .bind(attachment.deleted_at)
         .execute(self.pool())
         .await?;
 
@@ -71,8 +71,7 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
     }
 
     async fn get(&self, id: &EntityId) -> Result<Option<Attachment>> {
-        let row = query_as!(
-            AttachmentRow,
+        let row = query_as::<_, AttachmentRow>(
             r#"
             SELECT id, entity_type, entity_id, file_name, file_size,
                    mime_type, storage_path, storage_provider,
@@ -81,8 +80,8 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
             FROM attachments
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -90,8 +89,7 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
     }
 
     async fn list_for_entity(&self, entity_type: &str, entity_id: &EntityId) -> Result<Vec<Attachment>> {
-        let rows = query_as!(
-            AttachmentRow,
+        let rows = query_as::<_, AttachmentRow>(
             r#"
             SELECT id, entity_type, entity_id, file_name, file_size,
                    mime_type, storage_path, storage_provider,
@@ -101,9 +99,9 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
             WHERE entity_type = ? AND entity_id = ? AND deleted_at IS NULL
             ORDER BY created_at DESC
             "#,
-            entity_type,
-            entity_id.to_string()
         )
+        .bind(entity_type)
+        .bind(entity_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -113,7 +111,7 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
     async fn update(&self, attachment: &Attachment) -> Result<()> {
         let metadata_json = serde_json::to_string(&attachment.metadata)?;
 
-        query!(
+        query(
             r#"
             UPDATE attachments
             SET file_name = ?, file_size = ?, mime_type = ?,
@@ -121,15 +119,15 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
                 checksum = ?, metadata = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            attachment.file_name,
-            attachment.file_size,
-            attachment.mime_type,
-            attachment.storage_path,
-            attachment.storage_provider.to_string(),
-            attachment.checksum,
-            metadata_json,
-            attachment.id.to_string(),
         )
+        .bind(&attachment.file_name)
+        .bind(attachment.file_size as i64)
+        .bind(&attachment.mime_type)
+        .bind(&attachment.storage_path)
+        .bind(attachment.storage_provider.to_string())
+        .bind(&attachment.checksum)
+        .bind(&metadata_json)
+        .bind(attachment.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -137,15 +135,16 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
     }
 
     async fn delete(&self, id: &EntityId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE attachments
             SET deleted_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -153,6 +152,7 @@ impl AttachmentRepositoryTrait for AttachmentRepository {
     }
 }
 
+#[derive(FromRow)]
 struct AttachmentRow {
     id: String,
     entity_type: String,
@@ -172,9 +172,9 @@ struct AttachmentRow {
 impl From<AttachmentRow> for Attachment {
     fn from(row: AttachmentRow) -> Self {
         Self {
-            id: koreos_common::id::EntityId::parse_str(&row.id).unwrap(),
+            id: koreos_common::id::EntityId::parse(&row.id).unwrap(),
             entity_type: row.entity_type,
-            entity_id: koreos_common::id::EntityId::parse_str(&row.entity_id).unwrap(),
+            entity_id: koreos_common::id::EntityId::parse(&row.entity_id).unwrap(),
             file_name: row.file_name,
             file_size: row.file_size,
             mime_type: row.mime_type,
@@ -188,7 +188,7 @@ impl From<AttachmentRow> for Attachment {
                 _ => StorageProvider::Local,
             },
             checksum: row.checksum,
-            uploaded_by: koreos_common::id::EntityId::parse_str(&row.uploaded_by).unwrap(),
+            uploaded_by: koreos_common::id::EntityId::parse(&row.uploaded_by).unwrap(),
             metadata: serde_json::from_str(&row.metadata).unwrap_or_default(),
             created_at: row.created_at,
             deleted_at: row.deleted_at,

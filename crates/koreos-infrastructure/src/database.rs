@@ -9,8 +9,10 @@ use sqlx::{sqlite::SqlitePoolOptions, SqlitePool, Pool, Sqlite, migrate::Migrato
 use tokio::sync::RwLock;
 use tracing::{debug, error, info, warn};
 
-use koreos_common::config::DatabaseConfig;
 use koreos_common::error::{Error, Result};
+
+/// Re-export DatabaseConfig for convenience
+pub use koreos_common::config::DatabaseConfig;
 
 /// Database connection pool wrapper
 #[derive(Clone)]
@@ -41,7 +43,7 @@ impl DatabasePool {
             .connect_with(
                 config.sqlite_url().parse::<sqlx::sqlite::SqliteConnectOptions>()?
                     .create_if_missing(true)
-                    .journal_mode(if config.wal_mode { sqlx::sqlite::SqliteJournalMode::Wal } else { sqlx::sqlite::SqliteJournalMode::Default })
+                    .journal_mode(if config.wal_mode { sqlx::sqlite::SqliteJournalMode::Wal } else { sqlx::sqlite::SqliteJournalMode::Delete })
                     .foreign_keys(true)
                     .busy_timeout(Duration::from_secs(30)),
             )
@@ -142,9 +144,6 @@ impl DatabasePool {
     }
 }
 
-/// Database configuration (re-export from common for convenience)
-pub use koreos_common::config::DatabaseConfig;
-
 /// Migration runner for managing schema migrations
 pub struct MigrationRunner {
     migrator: Migrator,
@@ -167,8 +166,8 @@ impl MigrationRunner {
     }
 
     /// Get migration info
-    pub async fn list_migrations(&self, pool: &SqlitePool) -> Result<Vec<sqlx::migrate::MigrationInfo>> {
-        self.migrator.list_migrations(pool).await.map_err(Into::into)
+    pub fn list_migrations(&self) -> Result<Vec<sqlx::migrate::Migration>> {
+        Ok(self.migrator.migrations.iter().map(|m| (*m).clone()).collect())
     }
 }
 

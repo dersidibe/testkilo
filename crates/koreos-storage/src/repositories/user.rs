@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, UserId};
 use koreos_domain::user::{User, UserPreferences, UserProfile, UserRole};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -45,7 +45,7 @@ impl UserRepositoryTrait for UserRepository {
         let preferences_json = serde_json::to_string(&user.preferences)?;
         let roles_json = serde_json::to_string(&user.roles)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO users (
                 id, email, username, display_name, avatar_url,
@@ -54,21 +54,21 @@ impl UserRepositoryTrait for UserRepository {
                 created_at, updated_at, deleted_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            user.id.to_string(),
-            user.email,
-            user.username,
-            user.display_name,
-            user.avatar_url,
-            profile_json,
-            preferences_json,
-            roles_json,
-            user.is_active,
-            user.is_verified,
-            user.last_login_at,
-            user.created_at,
-            user.updated_at,
-            user.deleted_at,
         )
+        .bind(user.id.to_string())
+        .bind(&user.email)
+        .bind(&user.username)
+        .bind(&user.display_name)
+        .bind(&user.avatar_url)
+        .bind(&profile_json)
+        .bind(&preferences_json)
+        .bind(&roles_json)
+        .bind(user.is_active)
+        .bind(user.is_verified)
+        .bind(user.last_login_at)
+        .bind(user.created_at)
+        .bind(user.updated_at)
+        .bind(user.deleted_at)
         .execute(self.pool())
         .await?;
 
@@ -76,8 +76,7 @@ impl UserRepositoryTrait for UserRepository {
     }
 
     async fn get(&self, id: &UserId) -> Result<Option<User>> {
-        let row = query_as!(
-            UserRow,
+        let row = query_as::<_, UserRow>(
             r#"
             SELECT id, email, username, display_name, avatar_url,
                    profile, preferences, roles,
@@ -86,8 +85,8 @@ impl UserRepositoryTrait for UserRepository {
             FROM users
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -95,8 +94,7 @@ impl UserRepositoryTrait for UserRepository {
     }
 
     async fn get_by_email(&self, email: &str) -> Result<Option<User>> {
-        let row = query_as!(
-            UserRow,
+        let row = query_as::<_, UserRow>(
             r#"
             SELECT id, email, username, display_name, avatar_url,
                    profile, preferences, roles,
@@ -105,8 +103,8 @@ impl UserRepositoryTrait for UserRepository {
             FROM users
             WHERE email = ? AND deleted_at IS NULL
             "#,
-            email
         )
+        .bind(email)
         .fetch_optional(self.pool())
         .await?;
 
@@ -114,8 +112,7 @@ impl UserRepositoryTrait for UserRepository {
     }
 
     async fn get_by_username(&self, username: &str) -> Result<Option<User>> {
-        let row = query_as!(
-            UserRow,
+        let row = query_as::<_, UserRow>(
             r#"
             SELECT id, email, username, display_name, avatar_url,
                    profile, preferences, roles,
@@ -124,8 +121,8 @@ impl UserRepositoryTrait for UserRepository {
             FROM users
             WHERE username = ? AND deleted_at IS NULL
             "#,
-            username
         )
+        .bind(username)
         .fetch_optional(self.pool())
         .await?;
 
@@ -133,8 +130,7 @@ impl UserRepositoryTrait for UserRepository {
     }
 
     async fn list(&self) -> Result<Vec<User>> {
-        let rows = query_as!(
-            UserRow,
+        let rows = query_as::<_, UserRow>(
             r#"
             SELECT id, email, username, display_name, avatar_url,
                    profile, preferences, roles,
@@ -156,7 +152,7 @@ impl UserRepositoryTrait for UserRepository {
         let preferences_json = serde_json::to_string(&user.preferences)?;
         let roles_json = serde_json::to_string(&user.roles)?;
 
-        query!(
+        query(
             r#"
             UPDATE users
             SET email = ?, username = ?, display_name = ?, avatar_url = ?,
@@ -165,19 +161,19 @@ impl UserRepositoryTrait for UserRepository {
                 updated_at = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            user.email,
-            user.username,
-            user.display_name,
-            user.avatar_url,
-            profile_json,
-            preferences_json,
-            roles_json,
-            user.is_active,
-            user.is_verified,
-            user.last_login_at,
-            user.updated_at,
-            user.id.to_string(),
         )
+        .bind(&user.email)
+        .bind(&user.username)
+        .bind(&user.display_name)
+        .bind(&user.avatar_url)
+        .bind(&profile_json)
+        .bind(&preferences_json)
+        .bind(&roles_json)
+        .bind(user.is_active)
+        .bind(user.is_verified)
+        .bind(user.last_login_at)
+        .bind(user.updated_at)
+        .bind(user.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -185,16 +181,17 @@ impl UserRepositoryTrait for UserRepository {
     }
 
     async fn delete(&self, id: &UserId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE users
             SET deleted_at = ?, updated_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -202,6 +199,7 @@ impl UserRepositoryTrait for UserRepository {
     }
 }
 
+#[derive(FromRow)]
 struct UserRow {
     id: String,
     email: String,
@@ -222,7 +220,7 @@ struct UserRow {
 impl From<UserRow> for User {
     fn from(row: UserRow) -> Self {
         Self {
-            id: UserId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
+            id: UserId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
             email: row.email,
             username: row.username,
             display_name: row.display_name,

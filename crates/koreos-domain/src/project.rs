@@ -12,6 +12,17 @@ use validator::Validate;
 
 use crate::user::UserRole;
 
+use regex::Regex;
+use std::sync::OnceLock;
+
+/// Color hex regex pattern (#RRGGBB)
+static COLOR_HEX_PATTERN: OnceLock<Regex> = OnceLock::new();
+
+/// Initialize the color hex regex (must be called before validation)
+fn init_color_hex_regex() -> &'static Regex {
+    COLOR_HEX_PATTERN.get_or_init(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap())
+}
+
 /// Project entity
 #[derive(Debug, Clone, Serialize, Deserialize, Validate)]
 pub struct Project {
@@ -57,7 +68,7 @@ pub struct Project {
     pub metadata: HashMap<String, serde_json::Value>,
 
     /// Project color (hex)
-    #[validate(regex(path = "crate::validation::patterns::COLOR_HEX"))]
+    #[validate(regex(path = "COLOR_HEX_PATTERN"))]
     pub color: Option<String>,
 
     /// Project icon
@@ -201,10 +212,9 @@ impl Project {
 
     /// Remove a tag
     pub fn remove_tag(&mut self, tag: &str) {
-        if self.tags.retain(|t| t != tag) {
-            self.updated_at = Utc::now();
-            self.version += 1;
-        }
+        self.tags.retain(|t| t != tag);
+        self.updated_at = Utc::now();
+        self.version += 1;
     }
 
     /// Check if project is overdue

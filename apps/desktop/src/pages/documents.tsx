@@ -100,7 +100,7 @@ export function Documents() {
                   </DropdownMenu>
                 </div>
               </div>
-            )}
+            ))}
           </div>
         </CardContent>
       </Card>

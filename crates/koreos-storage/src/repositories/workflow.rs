@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, WorkflowExecutionId, WorkflowId, WorkspaceId};
 use koreos_domain::workflow::{Workflow, WorkflowExecution, WorkflowExecutionStatus, WorkflowTrigger};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -52,7 +52,7 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
         let permissions_json = serde_json::to_string(&workflow.permissions)?;
         let tags_json = serde_json::to_string(&workflow.tags)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO workflows (
                 id, workspace_id, name, description, trigger,
@@ -61,24 +61,24 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
                 created_at, updated_at, deleted_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            workflow.id.to_string(),
-            workflow.workspace_id.to_string(),
-            workflow.name,
-            workflow.description,
-            trigger_json,
-            nodes_json,
-            edges_json,
-            variables_json,
-            config_json,
-            permissions_json,
-            workflow.is_enabled,
-            workflow.version,
-            tags_json,
-            workflow.created_by.to_string(),
-            workflow.created_at,
-            workflow.updated_at,
-            workflow.deleted_at,
         )
+        .bind(workflow.id.to_string())
+        .bind(workflow.workspace_id.to_string())
+        .bind(&workflow.name)
+        .bind(&workflow.description)
+        .bind(&trigger_json)
+        .bind(&nodes_json)
+        .bind(&edges_json)
+        .bind(&variables_json)
+        .bind(&config_json)
+        .bind(&permissions_json)
+        .bind(workflow.is_enabled)
+        .bind(workflow.version as i64)
+        .bind(&tags_json)
+        .bind(workflow.created_by.to_string())
+        .bind(workflow.created_at)
+        .bind(workflow.updated_at)
+        .bind(workflow.deleted_at)
         .execute(self.pool())
         .await?;
 
@@ -86,8 +86,7 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
     }
 
     async fn get(&self, id: &WorkflowId) -> Result<Option<Workflow>> {
-        let row = query_as!(
-            WorkflowRow,
+        let row = query_as::<_, WorkflowRow>(
             r#"
             SELECT id, workspace_id, name, description, trigger,
                    nodes, edges, variables, configuration, permissions,
@@ -96,8 +95,8 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
             FROM workflows
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -105,8 +104,7 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
     }
 
     async fn list(&self, workspace_id: &WorkspaceId) -> Result<Vec<Workflow>> {
-        let rows = query_as!(
-            WorkflowRow,
+        let rows = query_as::<_, WorkflowRow>(
             r#"
             SELECT id, workspace_id, name, description, trigger,
                    nodes, edges, variables, configuration, permissions,
@@ -116,8 +114,8 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
             WHERE workspace_id = ? AND deleted_at IS NULL
             ORDER BY updated_at DESC
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -133,7 +131,7 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
         let permissions_json = serde_json::to_string(&workflow.permissions)?;
         let tags_json = serde_json::to_string(&workflow.tags)?;
 
-        query!(
+        query(
             r#"
             UPDATE workflows
             SET name = ?, description = ?, trigger = ?,
@@ -143,20 +141,20 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
                 updated_at = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            workflow.name,
-            workflow.description,
-            trigger_json,
-            nodes_json,
-            edges_json,
-            variables_json,
-            config_json,
-            permissions_json,
-            workflow.is_enabled,
-            workflow.version,
-            tags_json,
-            workflow.updated_at,
-            workflow.id.to_string(),
         )
+        .bind(&workflow.name)
+        .bind(&workflow.description)
+        .bind(&trigger_json)
+        .bind(&nodes_json)
+        .bind(&edges_json)
+        .bind(&variables_json)
+        .bind(&config_json)
+        .bind(&permissions_json)
+        .bind(workflow.is_enabled)
+        .bind(workflow.version as i64)
+        .bind(&tags_json)
+        .bind(workflow.updated_at)
+        .bind(workflow.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -164,16 +162,17 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
     }
 
     async fn delete(&self, id: &WorkflowId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE workflows
             SET deleted_at = ?, updated_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -183,14 +182,14 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
     async fn create_execution(&self, execution: &WorkflowExecution) -> Result<()> {
         let trigger_json = serde_json::to_string(&execution.trigger)?;
         let input_vars_json = serde_json::to_string(&execution.input_variables)?;
-        let output_vars_json = serde_json::to_string(&output_variables)?;
+        let output_vars_json = serde_json::to_string(&execution.output_variables)?;
         let current_nodes_json = serde_json::to_string(&execution.current_node_ids)?;
         let completed_nodes_json = serde_json::to_string(&execution.completed_node_ids)?;
         let failed_nodes_json = serde_json::to_string(&execution.failed_node_ids)?;
         let node_executions_json = serde_json::to_string(&execution.node_executions)?;
         let metadata_json = serde_json::to_string(&execution.metadata)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO workflow_executions (
                 id, workflow_id, workspace_id, trigger,
@@ -200,23 +199,23 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
                 duration_ms, metadata
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            execution.id.to_string(),
-            execution.workflow_id.to_string(),
-            execution.workspace_id.to_string(),
-            trigger_json,
-            input_vars_json,
-            output_vars_json,
-            execution.status.to_string(),
-            current_nodes_json,
-            completed_nodes_json,
-            failed_nodes_json,
-            node_executions_json,
-            execution.error,
-            execution.started_at,
-            execution.completed_at,
-            execution.duration_ms,
-            metadata_json,
         )
+        .bind(execution.id.to_string())
+        .bind(execution.workflow_id.to_string())
+        .bind(execution.workspace_id.to_string())
+        .bind(&trigger_json)
+        .bind(&input_vars_json)
+        .bind(&output_vars_json)
+        .bind(execution.status.to_string())
+        .bind(&current_nodes_json)
+        .bind(&completed_nodes_json)
+        .bind(&failed_nodes_json)
+        .bind(&node_executions_json)
+        .bind(&execution.error)
+        .bind(execution.started_at)
+        .bind(execution.completed_at)
+        .bind(execution.duration_ms.map(|v| v as i64))
+        .bind(&metadata_json)
         .execute(self.pool())
         .await?;
 
@@ -224,8 +223,7 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
     }
 
     async fn get_execution(&self, id: &WorkflowExecutionId) -> Result<Option<WorkflowExecution>> {
-        let row = query_as!(
-            WorkflowExecutionRow,
+        let row = query_as::<_, WorkflowExecutionRow>(
             r#"
             SELECT id, workflow_id, workspace_id, trigger,
                    input_variables, output_variables, status,
@@ -235,8 +233,8 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
             FROM workflow_executions
             WHERE id = ?
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -244,8 +242,7 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
     }
 
     async fn list_executions(&self, workflow_id: &WorkflowId) -> Result<Vec<WorkflowExecution>> {
-        let rows = query_as!(
-            WorkflowExecutionRow,
+        let rows = query_as::<_, WorkflowExecutionRow>(
             r#"
             SELECT id, workflow_id, workspace_id, trigger,
                    input_variables, output_variables, status,
@@ -256,8 +253,8 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
             WHERE workflow_id = ?
             ORDER BY started_at DESC
             "#,
-            workflow_id.to_string()
         )
+        .bind(workflow_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -272,7 +269,7 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
         let node_executions_json = serde_json::to_string(&execution.node_executions)?;
         let metadata_json = serde_json::to_string(&execution.metadata)?;
 
-        query!(
+        query(
             r#"
             UPDATE workflow_executions
             SET output_variables = ?, status = ?,
@@ -281,18 +278,18 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
                 duration_ms = ?, metadata = ?
             WHERE id = ?
             "#,
-            output_vars_json,
-            execution.status.to_string(),
-            current_nodes_json,
-            completed_nodes_json,
-            failed_nodes_json,
-            node_executions_json,
-            execution.error,
-            execution.completed_at,
-            execution.duration_ms,
-            metadata_json,
-            execution.id.to_string(),
         )
+        .bind(&output_vars_json)
+        .bind(execution.status.to_string())
+        .bind(&current_nodes_json)
+        .bind(&completed_nodes_json)
+        .bind(&failed_nodes_json)
+        .bind(&node_executions_json)
+        .bind(&execution.error)
+        .bind(execution.completed_at)
+        .bind(execution.duration_ms.map(|v| v as i64))
+        .bind(&metadata_json)
+        .bind(execution.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -300,6 +297,7 @@ impl WorkflowRepositoryTrait for WorkflowRepository {
     }
 }
 
+#[derive(FromRow)]
 struct WorkflowRow {
     id: String,
     workspace_id: String,
@@ -323,8 +321,8 @@ struct WorkflowRow {
 impl From<WorkflowRow> for Workflow {
     fn from(row: WorkflowRow) -> Self {
         Self {
-            id: WorkflowId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
+            id: WorkflowId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
             name: row.name,
             description: row.description,
             trigger: serde_json::from_str(&row.trigger).unwrap_or(WorkflowTrigger::Manual),
@@ -336,7 +334,7 @@ impl From<WorkflowRow> for Workflow {
             is_enabled: row.is_enabled,
             version: row.version,
             tags: serde_json::from_str(&row.tags).unwrap_or_default(),
-            created_by: koreos_common::id::EntityId::parse_str(&row.created_by).unwrap(),
+            created_by: koreos_common::id::EntityId::parse(&row.created_by).unwrap(),
             created_at: row.created_at,
             updated_at: row.updated_at,
             deleted_at: row.deleted_at,
@@ -344,6 +342,7 @@ impl From<WorkflowRow> for Workflow {
     }
 }
 
+#[derive(FromRow)]
 struct WorkflowExecutionRow {
     id: String,
     workflow_id: String,
@@ -366,9 +365,9 @@ struct WorkflowExecutionRow {
 impl From<WorkflowExecutionRow> for WorkflowExecution {
     fn from(row: WorkflowExecutionRow) -> Self {
         Self {
-            id: WorkflowExecutionId::from(koreos_common::id::EntityId::parse_str(&row.id).unwrap()),
-            workflow_id: WorkflowId::from(koreos_common::id::EntityId::parse_str(&row.workflow_id).unwrap()),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
+            id: WorkflowExecutionId::from(koreos_common::id::EntityId::parse(&row.id).unwrap()),
+            workflow_id: WorkflowId::from(koreos_common::id::EntityId::parse(&row.workflow_id).unwrap()),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
             trigger: serde_json::from_str(&row.trigger).unwrap_or(WorkflowTrigger::Manual),
             input_variables: serde_json::from_str(&row.input_variables).unwrap_or_default(),
             output_variables: serde_json::from_str(&row.output_variables).unwrap_or_default(),

@@ -1,6 +1,6 @@
 'use client';
 
-import { Search, X, Filter, FileText, FolderKanban, ListTodo, BookOpen, Bot, GitBranch, Clock, User } from 'lucide-react';
+import { Search as SearchIcon, X, Filter, FileText, FolderKanban, ListTodo, BookOpen, Bot, GitBranch, Clock, User } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,14 +30,15 @@ const mockResults = {
   ],
 };
 
-export function SearchPage() {
+export function Search() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<typeof mockResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
-  const [activeTab, setActiveTab] = useState<'all' | 'tasks' | 'projects' | 'documents' | 'knowledge' | 'agents'>('all');
+  type TabId = 'all' | 'tasks' | 'projects' | 'documents' | 'knowledge' | 'agents';
+  const [activeTab, setActiveTab] = useState<TabId>('all');
 
-  const tabs = [
-    { id: 'all', label: 'All', icon: Search },
+  const tabs: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'all', label: 'All', icon: SearchIcon },
     { id: 'tasks', label: 'Tasks', icon: ListTodo },
     { id: 'projects', label: 'Projects', icon: FolderKanban },
     { id: 'documents', label: 'Documents', icon: FileText },
@@ -67,7 +68,7 @@ export function SearchPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Search className="h-8 w-8" />
+            <SearchIcon className="h-8 w-8" />
             Search
           </h1>
           <p className="text-muted-foreground">Find tasks, projects, documents, and more</p>
@@ -81,7 +82,7 @@ export function SearchPage() {
       <Card>
         <CardContent className="p-6">
           <div className="relative max-w-3xl mx-auto">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+            <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -263,7 +264,7 @@ export function SearchPage() {
 
           {!query && !results && (
             <div className="mt-12 text-center text-muted-foreground">
-              <Search className="h-16 w-16 mx-auto mb-4 opacity-30" />
+              <SearchIcon className="h-16 w-16 mx-auto mb-4 opacity-30" />
               <h3 className="text-lg font-medium">Start searching</h3>
               <p className="mt-1">Type above to search across all your workspaces</p>
               <div className="mt-6 flex items-center justify-center gap-4 text-sm">

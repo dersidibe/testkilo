@@ -7,6 +7,7 @@ use koreos_common::error::Result;
 use koreos_domain::activity::{ActivityEvent, AuditEvent, DomainEvent};
 use tokio::sync::broadcast;
 use tracing::{debug, error, info};
+use std::sync::Arc;
 
 use crate::bus::EventBus;
 use crate::handler::EventHandler;

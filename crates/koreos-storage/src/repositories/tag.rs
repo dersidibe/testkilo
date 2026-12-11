@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId, WorkspaceId};
 use koreos_domain::tag::{Tag, TagCategory};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::sync::Arc;
 
 use crate::BaseRepository;
@@ -39,7 +39,7 @@ impl TagRepository {
 #[async_trait]
 impl TagRepositoryTrait for TagRepository {
     async fn create(&self, tag: &Tag) -> Result<()> {
-        query!(
+        query(
             r#"
             INSERT INTO tags (
                 id, workspace_id, name, color, description,
@@ -47,18 +47,18 @@ impl TagRepositoryTrait for TagRepository {
                 created_at, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            tag.id.to_string(),
-            tag.workspace_id.to_string(),
-            tag.name,
-            tag.color,
-            tag.description,
-            tag.category.to_string(),
-            tag.usage_count,
-            tag.is_system,
-            tag.created_by.to_string(),
-            tag.created_at,
-            tag.update_at,
         )
+        .bind(tag.id.to_string())
+        .bind(tag.workspace_id.to_string())
+        .bind(&tag.name)
+        .bind(&tag.color)
+        .bind(&tag.description)
+        .bind(tag.category.to_string())
+        .bind(tag.usage_count)
+        .bind(tag.is_system)
+        .bind(tag.created_by.to_string())
+        .bind(tag.created_at)
+        .bind(tag.updated_at)
         .execute(self.pool())
         .await?;
 
@@ -66,8 +66,7 @@ impl TagRepositoryTrait for TagRepository {
     }
 
     async fn get(&self, id: &EntityId) -> Result<Option<Tag>> {
-        let row = query_as!(
-            TagRow,
+        let row = query_as::<_, TagRow>(
             r#"
             SELECT id, workspace_id, name, color, description,
                    category, usage_count, is_system, created_by,
@@ -75,8 +74,8 @@ impl TagRepositoryTrait for TagRepository {
             FROM tags
             WHERE id = ?
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -84,8 +83,7 @@ impl TagRepositoryTrait for TagRepository {
     }
 
     async fn list(&self, workspace_id: &WorkspaceId) -> Result<Vec<Tag>> {
-        let rows = query_as!(
-            TagRow,
+        let rows = query_as::<_, TagRow>(
             r#"
             SELECT id, workspace_id, name, color, description,
                    category, usage_count, is_system, created_by,
@@ -94,8 +92,8 @@ impl TagRepositoryTrait for TagRepository {
             WHERE workspace_id = ?
             ORDER BY usage_count DESC, name ASC
             "#,
-            workspace_id.to_string()
         )
+        .bind(workspace_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -103,7 +101,7 @@ impl TagRepositoryTrait for TagRepository {
     }
 
     async fn update(&self, tag: &Tag) -> Result<()> {
-        query!(
+        query(
             r#"
             UPDATE tags
             SET name = ?, color = ?, description = ?,
@@ -111,15 +109,15 @@ impl TagRepositoryTrait for TagRepository {
                 updated_at = ?
             WHERE id = ?
             "#,
-            tag.name,
-            tag.color,
-            tag.description,
-            tag.category.to_string(),
-            tag.usage_count,
-            tag.is_system,
-            tag.updated_at,
-            tag.id.to_string(),
         )
+        .bind(&tag.name)
+        .bind(&tag.color)
+        .bind(&tag.description)
+        .bind(tag.category.to_string())
+        .bind(tag.usage_count)
+        .bind(tag.is_system)
+        .bind(tag.updated_at)
+        .bind(tag.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -127,13 +125,13 @@ impl TagRepositoryTrait for TagRepository {
     }
 
     async fn delete(&self, id: &EntityId) -> Result<()> {
-        query!(
+        query(
             r#"
             DELETE FROM tags
             WHERE id = ?
             "#,
-            id.to_string(),
         )
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -141,8 +139,7 @@ impl TagRepositoryTrait for TagRepository {
     }
 
     async fn get_by_name(&self, workspace_id: &WorkspaceId, name: &str) -> Result<Option<Tag>> {
-        let row = query_as!(
-            TagRow,
+        let row = query_as::<_, TagRow>(
             r#"
             SELECT id, workspace_id, name, color, description,
                    category, usage_count, is_system, created_by,
@@ -150,9 +147,9 @@ impl TagRepositoryTrait for TagRepository {
             FROM tags
             WHERE workspace_id = ? AND name = ?
             "#,
-            workspace_id.to_string(),
-            name
         )
+        .bind(workspace_id.to_string())
+        .bind(name)
         .fetch_optional(self.pool())
         .await?;
 
@@ -160,6 +157,7 @@ impl TagRepositoryTrait for TagRepository {
     }
 }
 
+#[derive(FromRow)]
 struct TagRow {
     id: String,
     workspace_id: String,
@@ -177,8 +175,8 @@ struct TagRow {
 impl From<TagRow> for Tag {
     fn from(row: TagRow) -> Self {
         Self {
-            id: koreos_common::id::EntityId::parse_str(&row.id).unwrap(),
-            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse_str(&row.workspace_id).unwrap()),
+            id: koreos_common::id::EntityId::parse(&row.id).unwrap(),
+            workspace_id: koreos_common::id::WorkspaceId::from(koreos_common::id::EntityId::parse(&row.workspace_id).unwrap()),
             name: row.name,
             color: row.color,
             description: row.description,
@@ -198,7 +196,7 @@ impl From<TagRow> for Tag {
             },
             usage_count: row.usage_count,
             is_system: row.is_system,
-            created_by: koreos_common::id::EntityId::parse_str(&row.created_by).unwrap(),
+            created_by: koreos_common::id::EntityId::parse(&row.created_by).unwrap(),
             created_at: row.created_at,
             updated_at: row.updated_at,
         }

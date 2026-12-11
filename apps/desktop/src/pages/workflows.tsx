@@ -1,6 +1,6 @@
 'use client';
 
-import { GitBranch, Plus, Search, Filter, Play, Pause, Edit, Trash2, Zap, ArrowRight, Circle } from 'lucide-react';
+import { GitBranch, Plus, Search, Filter, Play, Pause, Edit, Trash2, Zap, ArrowRight, Circle, MoreHorizontal } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -110,7 +110,7 @@ export function Workflows() {
                   </div>
                 </CardContent>
               </Card>
-            )}
+            ))}
           </div>
         </CardContent>
       </Card>

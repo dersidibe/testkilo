@@ -5,7 +5,7 @@ use koreos_common::error::Result;
 use koreos_common::id::{EntityId};
 use koreos_domain::comment::{Comment, CommentThread};
 use koreos_infrastructure::database::DatabasePool;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, FromRow, SqlitePool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -44,7 +44,7 @@ impl CommentRepositoryTrait for CommentRepository {
         let reactions_json = serde_json::to_string(&comment.reactions)?;
         let metadata_json = serde_json::to_string(&comment.metadata)?;
 
-        query!(
+        query(
             r#"
             INSERT INTO comments (
                 id, entity_type, entity_id, author_id, content,
@@ -53,21 +53,21 @@ impl CommentRepositoryTrait for CommentRepository {
                 created_at, updated_at, deleted_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
-            comment.id.to_string(),
-            comment.entity_type,
-            comment.entity_id.to_string(),
-            comment.author_id.to_string(),
-            comment.content,
-            comment.parent_comment_id.map(|id| id.to_string()),
-            mentions_json,
-            reactions_json,
-            comment.is_edited,
-            comment.is_pinned,
-            metadata_json,
-            comment.created_at,
-            comment.updated_at,
-            comment.deleted_at,
         )
+        .bind(comment.id.to_string())
+        .bind(&comment.entity_type)
+        .bind(comment.entity_id.to_string())
+        .bind(comment.author_id.to_string())
+        .bind(&comment.content)
+        .bind(comment.parent_comment_id.map(|id| id.to_string()))
+        .bind(&mentions_json)
+        .bind(&reactions_json)
+        .bind(comment.is_edited)
+        .bind(comment.is_pinned)
+        .bind(&metadata_json)
+        .bind(comment.created_at)
+        .bind(comment.updated_at)
+        .bind(comment.deleted_at)
         .execute(self.pool())
         .await?;
 
@@ -75,8 +75,7 @@ impl CommentRepositoryTrait for CommentRepository {
     }
 
     async fn get(&self, id: &EntityId) -> Result<Option<Comment>> {
-        let row = query_as!(
-            CommentRow,
+        let row = query_as::<_, CommentRow>(
             r#"
             SELECT id, entity_type, entity_id, author_id, content,
                    parent_comment_id, mentions, reactions,
@@ -85,8 +84,8 @@ impl CommentRepositoryTrait for CommentRepository {
             FROM comments
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            id.to_string()
         )
+        .bind(id.to_string())
         .fetch_optional(self.pool())
         .await?;
 
@@ -94,8 +93,7 @@ impl CommentRepositoryTrait for CommentRepository {
     }
 
     async fn list_for_entity(&self, entity_type: &str, entity_id: &EntityId) -> Result<Vec<Comment>> {
-        let rows = query_as!(
-            CommentRow,
+        let rows = query_as::<_, CommentRow>(
             r#"
             SELECT id, entity_type, entity_id, author_id, content,
                    parent_comment_id, mentions, reactions,
@@ -105,9 +103,9 @@ impl CommentRepositoryTrait for CommentRepository {
             WHERE entity_type = ? AND entity_id = ? AND deleted_at IS NULL
             ORDER BY created_at ASC
             "#,
-            entity_type,
-            entity_id.to_string()
         )
+        .bind(entity_type)
+        .bind(entity_id.to_string())
         .fetch_all(self.pool())
         .await?;
 
@@ -119,7 +117,7 @@ impl CommentRepositoryTrait for CommentRepository {
         let reactions_json = serde_json::to_string(&comment.reactions)?;
         let metadata_json = serde_json::to_string(&comment.metadata)?;
 
-        query!(
+        query(
             r#"
             UPDATE comments
             SET content = ?, parent_comment_id = ?,
@@ -128,16 +126,16 @@ impl CommentRepositoryTrait for CommentRepository {
                 updated_at = ?
             WHERE id = ? AND deleted_at IS NULL
             "#,
-            comment.content,
-            comment.parent_comment_id.map(|id| id.to_string()),
-            mentions_json,
-            reactions_json,
-            comment.is_edited,
-            comment.is_pinned,
-            metadata_json,
-            comment.updated_at,
-            comment.id.to_string(),
         )
+        .bind(&comment.content)
+        .bind(comment.parent_comment_id.map(|id| id.to_string()))
+        .bind(&mentions_json)
+        .bind(&reactions_json)
+        .bind(comment.is_edited)
+        .bind(comment.is_pinned)
+        .bind(&metadata_json)
+        .bind(comment.updated_at)
+        .bind(comment.id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -145,16 +143,17 @@ impl CommentRepositoryTrait for CommentRepository {
     }
 
     async fn delete(&self, id: &EntityId) -> Result<()> {
-        query!(
+        let now = chrono::Utc::now();
+        query(
             r#"
             UPDATE comments
             SET deleted_at = ?, updated_at = ?
             WHERE id = ?
             "#,
-            chrono::Utc::now(),
-            chrono::Utc::now(),
-            id.to_string(),
         )
+        .bind(now)
+        .bind(now)
+        .bind(id.to_string())
         .execute(self.pool())
         .await?;
 
@@ -179,6 +178,7 @@ impl CommentRepositoryTrait for CommentRepository {
     }
 }
 
+#[derive(FromRow)]
 struct CommentRow {
     id: String,
     entity_type: String,
@@ -199,12 +199,12 @@ struct CommentRow {
 impl From<CommentRow> for Comment {
     fn from(row: CommentRow) -> Self {
         Self {
-            id: koreos_common::id::EntityId::parse_str(&row.id).unwrap(),
+            id: koreos_common::id::EntityId::parse(&row.id).unwrap(),
             entity_type: row.entity_type,
-            entity_id: koreos_common::id::EntityId::parse_str(&row.entity_id).unwrap(),
-            author_id: koreos_common::id::EntityId::parse_str(&row.author_id).unwrap(),
+            entity_id: koreos_common::id::EntityId::parse(&row.entity_id).unwrap(),
+            author_id: koreos_common::id::EntityId::parse(&row.author_id).unwrap(),
             content: row.content,
-            parent_comment_id: row.parent_comment_id.map(|s| koreos_common::id::EntityId::parse_str(&s).unwrap()),
+            parent_comment_id: row.parent_comment_id.map(|s| koreos_common::id::EntityId::parse(&s).unwrap()),
             mentions: serde_json::from_str(&row.mentions).unwrap_or_default(),
             reactions: serde_json::from_str(&row.reactions).unwrap_or_default(),
             is_edited: row.is_edited,

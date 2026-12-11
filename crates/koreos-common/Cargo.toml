@@ -21,7 +21,7 @@ url = { workspace = true }
 regex = { workspace = true }
 once_cell = { workspace = true }
 config = { workspace = true }
-figment = { workspace = true }
+figment = { workspace = true, features = ["env"] }
 tracing = { workspace = true }
 tokio = { workspace = true }
 
@@ -32,7 +32,13 @@ base64 = { version = "0.22", features = ["std"] }
 mime = "0.3"
 mime_guess = "2.0"
 walkdir = "2.4"
-notify = { version = "6.1", features = ["full"] }
+notify = { version = "6.1", features = ["default"] }
+rand = { version = "0.9", features = ["small_rng"] }
+sha2 = "0.10"
+hex = "0.4"
+sqlx = { version = "0.8", features = ["sqlite", "chrono", "uuid", "migrate"] }
+dirs = "5.0"
+num_cpus = "1.16"
 
 [dev-dependencies]
 proptest = { workspace = true }
